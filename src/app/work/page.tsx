@@ -132,11 +132,3 @@ export default async function SharedWorkPage({ searchParams }: { searchParams: P
   </>;
   }
 }
-
-
-
-
-
-
-
-

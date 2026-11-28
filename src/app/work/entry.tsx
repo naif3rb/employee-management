@@ -40,4 +40,3 @@ export async function Entry({section}:{section:string}){
     <label>العامل<select required name="worker">{workers.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
     <Field name="qty" label="الكمية المسندة" min={1} type="number"/><Field name="title" label="عنوان المهمة"/><button className="primary">إسناد المهمة</button></form></details>}</>;
 }
-
