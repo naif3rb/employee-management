@@ -47,3 +47,15 @@ export async function reviewTask(form:FormData){
   const result=await client?.rpc("review_order_task",{task:String(form.get("task")),approve:form.get("decision")==="approve"});
   redirect(result && !result.error ? "/work?section=tasks" : "/work?section=tasks&notice=save");
 }
+
+export async function collectPayment(form: FormData) {
+  const client = await workClient();
+  if (!client) redirect("/work?notice=setup");
+  const result = await client.rpc("record_payment", {
+    command_id: String(form.get("command")), target_order: String(form.get("order")),
+    payment: String(form.get("amount")), payment_date: String(form.get("date")),
+    payment_method: String(form.get("method")), payment_ref: String(form.get("reference") || "") || null,
+    payment_notes: String(form.get("notes") || "") || null,
+  });
+  redirect("/work?section=finance&notice=" + (result.error ? "payment_failed" : "saved"));
+}
