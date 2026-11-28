@@ -90,8 +90,9 @@ export default function Workspace({ initialOwner }: { initialOwner: boolean }) {
   const [filter, setFilter] = useState("");
   const [modal, setModal] = useState<Modal | null>(null);
   const [selected, setSelected] = useState<Order>();
+  const [previewWorker, setPreviewWorker] = useState(employee);
   const [message, setMessage] = useState("");
-  const visibleOrders = owner ? data.orders : data.orders.filter((order) => order.employee === employee);
+  const visibleOrders = owner ? data.orders : data.orders.filter((order) => order.employee === (section === "tasks" ? previewWorker : employee));
   const filtered = visibleOrders.filter((order) => (!filter || order.state === filter) &&
     [order.customer, order.id, order.service, order.employee].some((entry) => entry.includes(query.trim())));
   const title = groups.flatMap((group) => group.items).find((item) => item.id === section)?.label;
@@ -237,7 +238,7 @@ export default function Workspace({ initialOwner }: { initialOwner: boolean }) {
       <span key="id" className="ref" dir="ltr">#{order.id}</span>,
       <Fragment key="customer"><strong>{order.customer}</strong><small>{order.service}</small></Fragment>,
       order.employee || "غير مسند", formatDate(order.date), <Badge key="state" value={order.state} />,
-      <button key="details" className="text-btn" onClick={() => { setSelected(order); setQuery(""); }}>التفاصيل <ChevronLeft size={15} /></button>,
+      <button key="details" className="text-btn" onClick={() => { setSelected(order); setQuery(""); }}>{owner && order.task === "مكلّفة" && ["جديد", "مجدول"].includes(order.state) ? order.employee ? "تعديل الإسناد" : "إسناد المهمة" : "التفاصيل"} <ChevronLeft size={15} /></button>,
     ])} />;
   }
   function summary() {
@@ -263,6 +264,7 @@ export default function Workspace({ initialOwner }: { initialOwner: boolean }) {
       case "home": return summary();
       case "orders": return <section className="panel"><div className="panel-heading"><h2>سجل الطلبات</h2><select aria-label="حالة الطلب" value={filter} onChange={(event) => setFilter(event.target.value)}><option value="">كل الحالات</option>{orderStates.map((state) => <option key={state}>{state}</option>)}</select></div>{orderTable(filtered)}</section>;
       case "tasks":
+        if (owner) return orderTable(filtered);
       case "schedule": return <div className="cards">{filtered.filter((item) => item.employee && (section !== "schedule" || item.date)).sort((a,b) => section === "schedule" ? a.date.localeCompare(b.date) : 0).map((item) =>
         <article className="panel work-card" key={item.id}><div className="spread"><Badge value={item.task} /><span className="ref" dir="ltr">#{item.id}</span></div>
           <h2>{item.service}</h2><p>{item.customer} · {item.employee}</p><p><CalendarDays size={16} /> {formatDate(item.date)}</p>
@@ -321,6 +323,7 @@ export default function Workspace({ initialOwner }: { initialOwner: boolean }) {
         <div className="page-heading"><div><p className="kicker">{owner ? "لوحة المالك" : "لوحة العامل"}</p><h1>{section === "home" ? owner ? "نظرة عامة على العمليات" : "عملي الميداني" : title}</h1><p>{section === "home" ? "تابع الطلبات والمهام الميدانية من مكان واحد." : "مساحة العمل التجريبية"}</p></div>
           {owner && (section === "home" || createActions[section]) && <button className="primary" onClick={() => setModal(section === "home" ? "order" : createActions[section])}><Plus size={20}/>{modalTitles[section === "home" ? "order" : createActions[section]]}</button>}
         </div>
+        {!owner && section === "tasks" && <label>معاينة مهام عامل<select value={previewWorker} onChange={(event) => setPreviewWorker(event.target.value)}>{data.people.map((worker) => <option key={worker.name}>{worker.name}</option>)}</select></label>}
         {content()}
       </main>
     </div>
@@ -363,12 +366,18 @@ export default function Workspace({ initialOwner }: { initialOwner: boolean }) {
           }}><label>سبب الإعادة<input name="reason" maxLength={400} required /></label><button className="text-btn">إعادة للعامل للتعديل</button></form>}
           {order.product && <p>{order.product} × {order.quantity}{order.serial ? " · " + order.serial : ""}</p>}{order.note && <p>{order.note}</p>}
           {order.photos?.map((photo, index) => <a key={index} href={photo} download={"installation-" + (index + 1)}>تنزيل صورة التركيب {index + 1}</a>)}
-          {owner && order.state === "جديد" && <form onSubmit={(event) => {
+          {owner && order.task === "مكلّفة" && ["جديد", "مجدول"].includes(order.state) && <form key={order.id} onSubmit={(event) => {
             event.preventDefault(); const values = new FormData(event.currentTarget);
-            mutate((current) => addEvent({ ...current, orders: current.orders.map((item) => item.id === order.id && item.state === "جديد" ? { ...item, state: "مجدول", employee: String(values.get("employee")), date: String(values.get("date")) } : item) }, "تمت جدولة الطلب #" + order.id), "تمت جدولة الطلب.");
-          }}>{options("العامل", "employee", data.people.map((item) => item.name))}<label>الموعد<input type="date" name="date" required/></label><button className="primary">جدولة الطلب</button></form>}
+            const assignee = String(values.get("employee") ?? "");
+            const date = String(values.get("date") ?? "");
+            if (!data.people.some((worker) => worker.name === assignee)) return;
+            mutate((current) => {
+              const orders = current.orders.map((item): Order => item.id === order.id && item.task === "مكلّفة" && ["جديد", "مجدول"].includes(item.state) ? { ...item, state: date ? "مجدول" : "جديد", employee: assignee, date } : item);
+              return addEvent({ ...current, orders }, "أُسند الطلب #" + order.id + " إلى " + assignee);
+            }, "تم إسناد المهمة إلى " + assignee + ".");
+          }}><label>العامل<select name="employee" defaultValue={order.employee} required><option value="">اختر العامل</option>{data.people.map((worker) => <option key={worker.name}>{worker.name}</option>)}</select></label><label>الموعد (اختياري)<input type="date" name="date" defaultValue={order.date}/></label><button className="primary">حفظ إسناد المهمة</button></form>}
           {owner && order.state === "بانتظار المراجعة" && <button className="primary" onClick={() => mutate((current) => closeOrder(current, order.id), "تم إغلاق الطلب وتسوية العهدة.")}><Check size={18}/> اعتماد وإغلاق</button>}
-          {!owner && order.task !== "مكتملة" && <button className="primary" onClick={() => advance(order)}>{taskActions[taskSteps.indexOf(order.task)]}</button>}
+          {!owner && (section !== "tasks" || previewWorker === employee) && order.task !== "مكتملة" && <button className="primary" onClick={() => advance(order)}>{taskActions[taskSteps.indexOf(order.task)]}</button>}
         </div>;
       })()}
     </section></div>}
