@@ -140,7 +140,12 @@ label{display:grid;gap:5px;font-size:14px;font-weight:600}
 .account-loading{display:grid;place-items:center;min-height:100dvh;font-size:23px;font-weight:750}
 .sidebar-logout{display:flex;align-items:center;gap:9px;min-height:34px;padding:5px;margin-top:5px;color:#d8ddf2;font-size:13px}
 .sidebar-logout:hover{color:white}
+.pwa-install{position:fixed;z-index:8;bottom:18px;inset-inline-end:18px;display:grid;justify-items:end;gap:8px}
+.pwa-install-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:9px 14px;border:1px solid #dedff1;border-radius:999px;background:#fff;color:#473dc8;box-shadow:0 6px 22px #1016291f;font-size:14px;font-weight:700}
+.pwa-install-button:hover{background:#f3f1ff}
+.pwa-install-help{max-width:min(320px,calc(100vw - 28px));padding:11px 13px;border:1px solid #e1e6f0;border-radius:12px;background:#fff;color:#34415e;box-shadow:0 6px 22px #1016291f;font-size:13px;line-height:1.7}
 @media(max-width:740px){
   .account-layout{display:block}.account-rail{padding:15px 20px}.account-brand{font-size:23px}.account-brand span{width:36px;height:36px}.account-rail-content{display:none}
   .account-main{padding:20px 12px}.account-card{padding:22px 17px}
 }
+@media(max-width:760px){.pwa-install{bottom:calc(68px + env(safe-area-inset-bottom));inset-inline-end:10px}.pwa-install-button{min-height:40px;padding:8px 12px}}

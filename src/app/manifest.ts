@@ -2,10 +2,10 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    id: "/",
+    id: "/work",
     name: "ميدان لإدارة العمليات",
     short_name: "ميدان",
-    start_url: "/",
+    start_url: "/work",
     display: "standalone",
     lang: "ar",
     dir: "rtl",
