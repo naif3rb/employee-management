@@ -8,7 +8,8 @@
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1",
     "build": "next build --webpack",
-    "start": "next start --hostname 0.0.0.0",
+    "start": "node scripts/sqlite-backup.ts serve",
+    "test:sqlite": "node --test",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit"
   },
