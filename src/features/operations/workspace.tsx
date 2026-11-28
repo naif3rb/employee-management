@@ -8,7 +8,7 @@ import {
 import { Fragment, useSyncExternalStore, useState, type FormEvent, type ReactNode } from "react";
 import { clearDemoRole, setDemoRole } from "@/features/auth/access";
 import {
-  addEvent, approveRequest, closeOrder, employee, formatDate, initialData, orderStates,
+  addEvent, approveRequest, closeOrder, employee, formatDate, initialData, migrateDemoCustomers, orderStates, organizationTypes,
   taskActions, taskSteps, type Data, type Order,
 } from "./model";
 
@@ -21,7 +21,7 @@ const groups = [
     { id: "projects", label: "المشاريع", icon: BriefcaseBusiness },
   ] },
   { label: "إدارة الموارد", items: [
-    { id: "customers", label: "العملاء", icon: Users },
+    { id: "customers", label: "الجهات العميلة", icon: BriefcaseBusiness },
     { id: "people", label: "الموظفون", icon: Users },
     { id: "warehouses", label: "المستودعات", icon: Warehouse },
     { id: "inventory", label: "المخزون والعهد", icon: Boxes },
@@ -42,7 +42,7 @@ function snapshot() {
   try {
     const value = localStorage.getItem(key);
     if (value !== savedSnapshot) {
-      savedData = value ? JSON.parse(value) as Data : initialData;
+      savedData = value ? migrateDemoCustomers(JSON.parse(value) as Data) : initialData;
       savedSnapshot = value;
     }
   } catch { return initialData; }
@@ -59,7 +59,7 @@ function subscribe(listener: () => void) {
 
 type Modal = "order" | "customer" | "person" | "warehouse" | "product" | "project" | "request" | "finish";
 const modalTitles: Record<Modal, string> = {
-  order: "طلب جديد", customer: "إضافة عميل", person: "إضافة موظف", warehouse: "إضافة مستودع",
+  order: "طلب جديد", customer: "إضافة جهة عميلة", person: "إضافة موظف", warehouse: "إضافة مستودع",
   product: "إضافة منتج", project: "إضافة مشروع", request: "إرسال طلب", finish: "توثيق الإنجاز",
 };
 const createActions: Record<string, Modal> = {
@@ -170,9 +170,12 @@ export default function Workspace({ initialManager }: { initialManager: boolean 
             state: date && assignee ? "مجدول" : "جديد", task: "مكلّفة",
           }, ...current.orders] }, "تم إنشاء الطلب #" + number);
         }
-        case "customer":
-          if (current.customers.some((item) => item.name === name)) throw new Error("اسم العميل مسجل مسبقًا.");
-          return { ...current, customers: [...current.customers, { name, phone: read("phone"), address: read("address") }] };
+        case "customer": {
+          const type = organizationTypes.find((option) => option === read("organizationType"));
+          if (!type) throw new Error("اختر نوع الجهة.");
+          if (current.customers.some((item) => item.name === name)) throw new Error("اسم الجهة مسجل مسبقًا.");
+          return { ...current, customers: [...current.customers, { name, type, contact: read("contact"), phone: read("phone"), address: read("address") }] };
+        }
         case "person":
           if (current.people.some((item) => item.name === name)) throw new Error("اسم الموظف مسجل مسبقًا.");
           return { ...current, people: [...current.people, { name, role: read("role"), status: "متاح" }] };
@@ -209,7 +212,7 @@ export default function Workspace({ initialManager }: { initialManager: boolean 
   }
 
   function download() {
-    const rows = [["الطلب", "العميل", "الخدمة", "الموظف", "الموعد", "الحالة"], ...visibleOrders.map((item) => [item.id, item.customer, item.service, item.employee, item.date, item.state])];
+    const rows = [["الطلب", "الجهة العميلة", "الخدمة", "الموظف", "الموعد", "الحالة"], ...visibleOrders.map((item) => [item.id, item.customer, item.service, item.employee, item.date, item.state])];
     const csv = rows.map((row) => row.map((part) => '"' + part.replace(/^[=+@\-\t\r\n]/, "'$&").replaceAll('"', '""') + '"').join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a"); link.href = url; link.download = "operations.csv"; link.click();
@@ -223,7 +226,7 @@ export default function Workspace({ initialManager }: { initialManager: boolean 
     { title: "طلبات مغلقة", value: approved, sub: "تم اعتماد الإنجاز", icon: Check, color: "green" },
   ];
   function orderTable(items: Order[]) {
-    return <Table head={["رقم الطلب", "العميل والخدمة", "الموظف", "الموعد", "الحالة", "الإجراء"]} rows={items.map((order) => [
+    return <Table head={["رقم الطلب", "الجهة والخدمة", "الموظف", "الموعد", "الحالة", "الإجراء"]} rows={items.map((order) => [
       <span key="id" className="ref" dir="ltr">#{order.id}</span>,
       <Fragment key="customer"><strong>{order.customer}</strong><small>{order.service}</small></Fragment>,
       order.employee || "غير مسند", formatDate(order.date), <Badge key="state" value={order.state} />,
@@ -257,7 +260,7 @@ export default function Workspace({ initialManager }: { initialManager: boolean 
         <article className="panel work-card" key={item.id}><div className="spread"><Badge value={item.task} /><span className="ref" dir="ltr">#{item.id}</span></div>
           <h2>{item.service}</h2><p>{item.customer} · {item.employee}</p><p><CalendarDays size={16} /> {formatDate(item.date)}</p>
           <button className="text-btn" onClick={() => setSelected(item)}>عرض المهمة <ChevronLeft size={16} /></button></article>)}</div>;
-      case "customers": return <section className="panel"><Table head={["العميل", "الهاتف", "العنوان"]} rows={data.customers.map((item) => [item.name, item.phone || "—", item.address])} /></section>;
+      case "customers": return <section className="panel"><Table head={["اسم الجهة", "نوع الجهة", "مسؤول التواصل", "هاتف العمل", "العنوان"]} rows={data.customers.map((item) => [item.name, item.type ?? "غير محدد", item.contact || "—", item.phone || "—", item.address])} /></section>;
       case "people": return <section className="panel"><Table head={["الموظف", "الدور التشغيلي", "الحالة"]} rows={data.people.map((item) => [item.name, item.role, <Badge key="availability" value={data.orders.some((order) => order.employee === item.name && order.state === "قيد التنفيذ") ? "في مهمة" : "متاح"} />])} /></section>;
       case "projects": return <div className="cards">{data.projects.map((item, index) => <article key={item.name + index} className="panel work-card"><BriefcaseBusiness size={24} /><h2>{item.name}</h2><p>{item.customer}</p><progress className="progress" aria-label="نسبة الإنجاز" value={item.progress} max={100} /><strong>{item.progress}%</strong></article>)}</div>;
       case "warehouses": return <div className="cards">{data.warehouses.map((item) => <article key={item} className="panel work-card"><Warehouse size={24} /><h2>{item}</h2><p>{data.products.filter((product) => product.source === item).length} أصناف مسجلة</p><button className="text-btn" onClick={() => navigate("inventory")}>عرض المخزون <ChevronLeft size={16} /></button></article>)}</div>;
@@ -273,7 +276,7 @@ export default function Workspace({ initialManager }: { initialManager: boolean 
     }
   }
 
-  function options(label: string, name: string, values: string[], required = true) {
+  function options(label: string, name: string, values: readonly string[], required = true) {
     return <label>{label}<select name={name} required={required} defaultValue=""><option value="">اختر</option>{values.map((item) => <option key={item}>{item}</option>)}</select></label>;
   }
 
@@ -295,7 +298,7 @@ export default function Workspace({ initialManager }: { initialManager: boolean 
         <button className="icon-button mobile-menu" aria-label="فتح القائمة" onClick={() => setDrawer(true)}><Menu size={22}/></button>
         <div className="crumb"><span>العمليات</span><ChevronLeft size={14}/><strong>{title}</strong></div>
         <div className="top-actions">
-          <div className="search-box"><Search size={18}/><input value={query} placeholder="ابحث عن طلب أو عميل" aria-label="بحث عن طلب أو عميل" onChange={(event) => setQuery(event.target.value)}/>
+          <div className="search-box"><Search size={18}/><input value={query} placeholder="ابحث عن طلب أو جهة" aria-label="بحث عن طلب أو جهة" onChange={(event) => setQuery(event.target.value)}/>
             {query.trim() && <div className="search-results">{searchResults.length ? searchResults.map((item) => <button key={item.id} onClick={() => {setSelected(item);setQuery("");}}>{item.customer} <span dir="ltr">#{item.id}</span></button>) : <p>لا توجد نتائج</p>}</div>}
           </div>
           <button className="icon-button notification" aria-label="الإشعارات" onClick={() => navigate("events")}><Bell size={21}/></button>
@@ -313,10 +316,10 @@ export default function Workspace({ initialManager }: { initialManager: boolean 
     {(modal || selected) && <div className="overlay" onClick={() => {setModal(null);setSelected(undefined);}}><section className="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" onClick={(event) => event.stopPropagation()}>
       <div className="spread"><h2 id="dialog-title">{modal ? modalTitles[modal] : "الطلب #" + selected?.id}</h2><button className="icon-button" aria-label="إغلاق" onClick={() => {setModal(null);setSelected(undefined);}}><X size={21}/></button></div>
       {modal ? <form onSubmit={submit}>
-        {["customer", "person", "warehouse", "product", "project"].includes(modal) && <label>الاسم<input name="name" required maxLength={100}/></label>}
-        {(modal === "order" || modal === "project") && options("العميل", "customer", data.customers.map((item) => item.name))}
+        {["customer", "person", "warehouse", "product", "project"].includes(modal) && <label>{modal === "customer" ? "اسم الشركة أو الجهة" : "الاسم"}<input name="name" required maxLength={100}/></label>}
+        {(modal === "order" || modal === "project") && options("الجهة العميلة", "customer", data.customers.map((item) => item.name))}
         {modal === "order" && <><label>الخدمة<input name="service" required maxLength={100}/></label>{options("الموظف", "employee", data.people.map((item) => item.name), false)}<label>الموعد<input name="date" type="date"/></label></>}
-        {modal === "customer" && <><label>الهاتف<input type="tel" name="phone" maxLength={24}/></label><label>العنوان<input name="address" required maxLength={150}/></label></>}
+        {modal === "customer" && <>{options("نوع الجهة", "organizationType", organizationTypes)}<label>مسؤول التواصل (اختياري)<input name="contact" maxLength={100}/></label><label>هاتف العمل<input type="tel" name="phone" maxLength={24}/></label><label>عنوان الجهة<input name="address" required maxLength={150}/></label></>}
         {modal === "person" && <label>المسمى الوظيفي<input name="role" required maxLength={80}/></label>}
         {modal === "product" && <>{options("المستودع", "source", data.warehouses)}<label>رصيد افتتاحي<input type="number" min="0" name="quantity" required/></label></>}
         {modal === "project" && <label>نسبة الإنجاز<input type="number" min="0" max="100" defaultValue="0" name="quantity" required/></label>}

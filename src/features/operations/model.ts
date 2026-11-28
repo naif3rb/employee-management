@@ -7,7 +7,9 @@ export type Order = {
   serial?: string; note?: string; photos?: string[];
 };
 export type Person = { name: string; role: string; status: string };
-export type Customer = { name: string; phone: string; address: string };
+export const organizationTypes = ["شركة", "مؤسسة", "جهة حكومية", "جهة أخرى"] as const;
+export type OrganizationType = typeof organizationTypes[number];
+export type Customer = { name: string; phone: string; address: string; type?: OrganizationType; contact?: string };
 export type Project = { name: string; customer: string; progress: number };
 export type Product = { name: string; source: string; available: number; reserved: number; custody: number; damaged: number };
 export type Movement = { id: string; type: string; product: string; quantity: number; date: string };
@@ -21,10 +23,10 @@ export type Data = {
 export const employee = "محمد العتيبي";
 export const initialData: Data = {
   orders: [
-    { id: "1048", customer: "أحمد الحربي", service: "تركيب قفل ذكي", employee, date: "2026-11-28", state: "قيد التنفيذ", task: "قيد التنفيذ" },
+    { id: "1048", customer: "شركة رواسي العقارية", service: "تركيب قفل ذكي", employee, date: "2026-11-28", state: "قيد التنفيذ", task: "قيد التنفيذ" },
     { id: "1047", customer: "شركة مدار", service: "تركيب نظام كاميرات", employee: "خالد المطيري", date: "2026-11-28", state: "بانتظار المراجعة", task: "مكتملة" },
-    { id: "1046", customer: "سارة القحطاني", service: "تركيب إنتركم", employee: "فهد الدوسري", date: "2026-11-29", state: "مجدول", task: "مكلّفة" },
-    { id: "1045", customer: "عبدالله الغامدي", service: "صيانة قفل ذكي", employee: "", date: "", state: "جديد", task: "مكلّفة" },
+    { id: "1046", customer: "مؤسسة أبعاد للتجهيزات", service: "تركيب إنتركم", employee: "فهد الدوسري", date: "2026-11-29", state: "مجدول", task: "مكلّفة" },
+    { id: "1045", customer: "شركة نواة للخدمات", service: "صيانة قفل ذكي", employee: "", date: "", state: "جديد", task: "مكلّفة" },
     { id: "1044", customer: "مؤسسة أفق", service: "تركيب كاميرات مراقبة", employee, date: "2026-11-26", state: "مغلق", task: "مكتملة" },
   ],
   people: [
@@ -33,11 +35,11 @@ export const initialData: Data = {
     { name: "فهد الدوسري", role: "فني صيانة", status: "متاح" },
   ],
   customers: [
-    { name: "أحمد الحربي", phone: "", address: "الرياض، حي الياسمين" },
-    { name: "شركة مدار", phone: "", address: "الرياض، حي الملقا" },
-    { name: "سارة القحطاني", phone: "", address: "الرياض، حي النرجس" },
-    { name: "عبدالله الغامدي", phone: "", address: "الرياض، حي الندى" },
-    { name: "مؤسسة أفق", phone: "", address: "الرياض، حي الصحافة" },
+    { name: "شركة رواسي العقارية", type: "شركة", phone: "", address: "الرياض، حي الياسمين" },
+    { name: "شركة مدار", type: "شركة", phone: "", address: "الرياض، حي الملقا" },
+    { name: "مؤسسة أبعاد للتجهيزات", type: "مؤسسة", phone: "", address: "الرياض، حي النرجس" },
+    { name: "شركة نواة للخدمات", type: "شركة", phone: "", address: "الرياض، حي الندى" },
+    { name: "مؤسسة أفق", type: "مؤسسة", phone: "", address: "الرياض، حي الصحافة" },
   ],
   projects: [
     { name: "تجهيز المقر الرئيسي", customer: "شركة مدار", progress: 60 },
@@ -60,6 +62,28 @@ export const initialData: Data = {
     { text: "بدأ محمد العتيبي تركيب القفل الذكي", date: "2026-11-28T10:15:00+03:00" },
   ], attendance: {},
 };
+
+export function migrateDemoCustomers(data: Data): Data {
+  const previousNames = ["أحمد الحربي", "شركة مدار", "سارة القحطاني", "عبدالله الغامدي", "مؤسسة أفق"];
+  const renamed = new Map<string, string>();
+  const customers = data.customers.map((customer) => {
+    const sample = initialData.customers[previousNames.indexOf(customer.name)];
+    if (!sample || customer.type || sample.address !== customer.address || customer.phone) return customer;
+    let name = sample.name;
+    let suffix = 1;
+    while (data.customers.some((item) => item !== customer && item.name === name)) {
+      name = sample.name + " (" + ++suffix + ")";
+    }
+    renamed.set(customer.name, name);
+    return { ...customer, name, type: sample.type };
+  });
+  return {
+    ...data,
+    customers,
+    orders: data.orders.map((item) => ({ ...item, customer: renamed.get(item.customer) ?? item.customer })),
+    projects: data.projects.map((item) => ({ ...item, customer: renamed.get(item.customer) ?? item.customer })),
+  };
+}
 
 export const taskSteps: TaskState[] = ["مكلّفة", "مقبولة", "في الطريق", "وصل", "قيد التنفيذ", "مكتملة"];
 export const taskActions = ["قبول المهمة", "بدء التوجه", "تسجيل الوصول", "بدء التركيب", "توثيق الإنجاز"];
