@@ -191,7 +191,8 @@ test("synthetic SQLite sessions and supported order flow", async (t) => {
     assert.match(ownerSignIn.cookie, /Max-Age=2592000/i);
     assert.match(await owner.page(members), /Synthetic Worker/);
     assert.equal((await review(workerRow, "Synthetic Worker", "pending", "approved")).location, members + "&notice=saved");
-    assert.equal((await review(otherRow, "Synthetic Partner", "pending", "approved")).location, members + "&notice=saved");
+    assert.equal((await review(otherRow, "Synthetic Partner", "pending", "rejected")).location, members + "&notice=saved");
+    assert.equal((await review(otherRow, "Synthetic Partner", "rejected", "approved")).location, members + "&notice=saved");
     assert.equal(accountByUsername("worker_fixture").decided_by, fixtureOwner.id);
     assert.equal((await login(otherWorker, "PARTNER@EXAMPLE.TEST", employeePassword)).location, "/work");
     assert.match(await worker.page("/work?section=finance"), /مهامي/);
@@ -269,6 +270,12 @@ test("synthetic SQLite sessions and supported order flow", async (t) => {
     assert.equal((await review(workerRow, "Synthetic Worker", "suspended", "approved")).location, members + "&notice=saved");
     assert.equal((await owner.form(members, (form) => withValue("id", workerRow.id)(form) && form.includes("إنهاء الجلسات"), {})).location, members + "&notice=saved");
     assert.match(await worker.page("/work"), /دخول حساب العمل/);
+
+    const loginForm = actionForm(await anonymous.page("/work"), named("remember"));
+    for (let attempt = 1; attempt <= 13; attempt++) {
+      const response = await anonymous.submit("/work", loginForm, { email: "rate_fixture", password: "incorrect" });
+      assert.equal(response.location, attempt <= 12 ? "/work?notice=login" : "/work?notice=limited");
+    }
 
     await app.stop();
     app = await startApplication(databasePath);

@@ -5,7 +5,7 @@ export default async function Register({ searchParams }: {searchParams: Promise<
   const { error } = await searchParams;
   return <main className="account-main"><section className="account-card">
     <h1>إنشاء حساب موظف</h1><p>بعد التسجيل يراجع المالك طلبك.</p>
-    {error && <p role="alert">{error === "setup" ? "خدمة التسجيل غير مهيأة." : "تعذر التسجيل. تحقق من الاسم وتطابق كلمتي المرور أو جرّب اسم مستخدم آخر."}</p>}
+    {error && <p role="alert">{error === "limited" ? "محاولات كثيرة. حاول بعد دقيقة." : error === "setup" ? "خدمة التسجيل غير مهيأة." : "تعذر التسجيل. تحقق من الاسم وتطابق كلمتي المرور أو جرّب اسم مستخدم آخر."}</p>}
     <form className="account-form" action={register}>
       <label>الاسم الكامل بالإنجليزية<input name="name" autoComplete="name" required maxLength={100}/></label>
       <label>اسم المستخدم<input name="username" dir="ltr" autoComplete="username" pattern="[a-zA-Z0-9_]{3,32}" required/></label>
