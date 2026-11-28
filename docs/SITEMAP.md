@@ -2,27 +2,25 @@
 
 ```mermaid
 flowchart TD
-  ROOT["/"] --> AUTH["الدخول والتفعيل والاستعادة وMFA"]
-  ROOT --> M["/manager"]
-  ROOT --> E["/employee"]
-  M --> A["العملاء والطلبات والمشاريع"]
-  M --> B["المهام والتقويم والتركيبات والصيانة"]
-  M --> C["المنتجات والتصنيفات والمستودعات والمخزون والعهد"]
-  M --> D["الموظفون والفرق والمواقع"]
-  M --> F["الإشعارات والتقارير والتدقيق والصلاحيات والإعدادات"]
-  E --> G["مهامي وجدولي وعملائي"]
-  E --> H["التركيبات والصيانة"]
-  E --> I["عهدتي وطلبات الصرف والإرجاع والتالف"]
-  E --> J["إشعاراتي وأدائي وحسابي"]
+  R["ميدان"] --> A["الدخول والتفعيل والاستعادة والتحقق"]
+  R --> O["واجهة المالك"]
+  R --> E["واجهة العامل"]
+  O --> C["الجهات والمشاريع والطلبات والمالية"]
+  O --> D["المهام والمواعيد والتركيب والصيانة"]
+  O --> W["المستودعات والمنتجات والمخزون والعهد"]
+  O --> P["العمال والفرق والمواقع والحضور والإجازات"]
+  O --> S["الموافقات والتقارير والإشعارات والأداء والسجل والإعدادات"]
+  E --> T["مهامي ومواعيدي وتركيباتي والمشكلات"]
+  E --> I["عهدتي والصرف والإرجاع والتالف والمفقود"]
+  E --> U["الحضور والإجازات وأدائي والحساب والإشعارات"]
 ```
 
-| النطاق | المسارات المقترحة |
+| الجمهور | المسارات المخططة |
 |---|---|
-| عام | `/login`، `/forgot-password`، `/reset-password`، `/activate`، `/mfa`، `/offline` |
-| مدير، عمليات | `/manager/{customers,orders,projects,tasks,calendar,installations,maintenance}` |
-| مدير، مخزون | `/manager/{products,categories,warehouses,inventory,stock-movements,stock-transfers,stock-requests,custodies,stock-counts,damaged-products}` |
-| مدير، إدارة | `/manager/{employees,teams,tracking,approvals,performance,notifications,reports,audit,roles,settings}` |
-| موظف | `/employee/{tasks,schedule,customers,installations,maintenance,custody,stock-requests,stock-returns,damaged-products,performance,notifications,profile,settings}` |
-| مؤجل | الحضور والإجازات والاستئذان والرواتب والعمولات والمصروفات والرسائل والدعم حسب المرحلة والدور |
+| الحساب | `/login`، `/activate`، `/forgot-password`، `/reset-password`، `/mfa`، `/offline` |
+| المالك، تشغيل ومالية | `/owner/{customers,orders,projects,tasks,calendar,installations,maintenance,finance}` |
+| المالك، مخزون | `/owner/{products,warehouses,inventory,stock-movements,stock-transfers,custodies,stock-requests,stock-returns,stock-counts,damaged-products}` |
+| المالك، إدارة | `/owner/{employees,teams,tracking,attendance,leave-requests,approvals,performance,reports,notifications,audit,settings}` |
+| العامل | `/employee/{tasks,schedule,installations,issues,custody,stock-requests,stock-returns,damaged-products,attendance,leave-requests,performance,notifications,profile,settings}` |
 
-تستخدم صفحات التفاصيل `/{resource}/{id}` ضمن نطاق الدور. تحفظ الفلاتر العامة في URL. تتضمن لوحتا الحساب جلسات المستخدم وخروجه، ويقيد البحث النتائج بنفس صلاحيات القراءة.
+المسارات الواردة تصور التنفيذ اللاحق. يعرض البحث نتائج مصرحًا بها، وتستخدم التفاصيل معرفًا ثابتًا. يظهر توقيت الرياض وأسماء الجهة والمشروع في تفاصيل المهمة عند الحاجة.

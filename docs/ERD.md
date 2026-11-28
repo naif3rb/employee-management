@@ -1,56 +1,62 @@
-# علاقات قاعدة البيانات الأولية
+# ERD المقترح
 
-يعرض المخطط الكيانات المركزية. توضح وثيقة [قاعدة البيانات](DATABASE.md) الجداول المساندة والقيود.
+يعرض الرسم العلاقات المركزية. تفاصيل السجلات المساندة والقيود في [تصميم قاعدة البيانات](DATABASE.md).
 
 ```mermaid
 erDiagram
-  AUTH_USERS ||--|| PROFILES : has
-  PROFILES ||--o| EMPLOYEES : identifies
-  PROFILES ||--o{ USER_ROLES : receives
-  ROLES ||--o{ USER_ROLES : assigned
-  ROLES ||--o{ ROLE_PERMISSIONS : grants
-  PERMISSIONS ||--o{ ROLE_PERMISSIONS : defines
-  TEAMS ||--o{ TEAM_MEMBERS : includes
-  EMPLOYEES ||--o{ TEAM_MEMBERS : belongs
+  AUTH_USERS ||--|| PROFILES : identifies
+  PROFILES ||--|| USER_ROLES : assigned
+  ROLES ||--o{ USER_ROLES : grants
+  ROLES ||--o{ ROLE_PERMISSIONS : defines
+  PERMISSIONS ||--o{ ROLE_PERMISSIONS : lists
+  PROFILES ||--o| EMPLOYEES : represents
+  EMPLOYEES ||--o{ TEAM_MEMBERS : joins
+  TEAMS ||--o{ TEAM_MEMBERS : groups
   CUSTOMERS ||--o{ CUSTOMER_ADDRESSES : owns
   CUSTOMERS ||--o{ PROJECTS : commissions
-  CUSTOMERS ||--o{ ORDERS : places
-  CUSTOMER_ADDRESSES ||--o{ ORDERS : serves
+  CUSTOMERS ||--o{ ORDERS : submits
+  CUSTOMER_ADDRESSES o|--o{ ORDERS : locates
   PROJECTS o|--o{ ORDERS : groups
-  PROJECTS ||--o{ PROJECT_MEMBERS : includes
-  EMPLOYEES ||--o{ PROJECT_MEMBERS : joins
   ORDERS ||--o{ ORDER_ITEMS : requests
-  PRODUCTS ||--o{ ORDER_ITEMS : ordered
   ORDERS ||--o{ ORDER_STATUS_HISTORY : records
-  ORDERS o|--o{ TASKS : requires
-  PROJECTS o|--o{ TASKS : groups
-  TASKS ||--o{ APPOINTMENTS : schedules
+  PRODUCTS ||--o{ ORDER_ITEMS : modeled
+  ORDERS ||--o{ TASKS : schedules
+  TASKS ||--o{ APPOINTMENTS : dated
   TASKS ||--o{ TASK_ASSIGNMENTS : assigns
   EMPLOYEES ||--o{ TASK_ASSIGNMENTS : receives
-  TASKS ||--o{ TASK_STATUS_HISTORY : records
-  TASKS ||--o{ INSTALLATIONS : documents
-  EMPLOYEES ||--o{ INSTALLATIONS : performs
-  INSTALLATIONS ||--o{ INSTALLATION_ITEMS : uses
-  INSTALLATIONS ||--o{ INSTALLATION_PHOTOS : documents
-  INSTALLATIONS ||--o{ CUSTOMER_CONFIRMATIONS : confirms
-  PRODUCT_CATEGORIES o|--o{ PRODUCTS : classifies
+  TASK_ASSIGNMENTS ||--o{ TASK_ALLOCATIONS : apportions
+  ORDER_ITEMS ||--o{ TASK_ALLOCATIONS : allocates
+  TASKS ||--o{ FIELD_ISSUES : reports
+  TASK_ASSIGNMENTS ||--o{ INSTALLATIONS : performs
+  ORDERS ||--o{ INSTALLATION_DOORS : contains
+  INSTALLATIONS ||--o{ INSTALLATION_ITEMS : documents
+  INSTALLATION_DOORS o|--o{ INSTALLATION_ITEMS : installed
+  INSTALLATIONS ||--o{ INSTALLATION_PHOTOS : records
   PRODUCTS ||--o{ PRODUCT_SERIALS : serializes
-  WAREHOUSES o|--o{ STOCK_LOCATIONS : contains
+  WAREHOUSES o|--o{ STOCK_LOCATIONS : stores
   EMPLOYEES o|--o{ STOCK_LOCATIONS : holds
-  STOCK_LOCATIONS ||--o{ STOCK_BALANCES : holds
+  STOCK_LOCATIONS ||--o{ STOCK_BALANCES : balances
   PRODUCTS ||--o{ STOCK_BALANCES : counted
+  ORDERS ||--o{ STOCK_RESERVATIONS : reserves
+  STOCK_LOCATIONS ||--o{ STOCK_RESERVATIONS : supplies
+  PRODUCTS ||--o{ STOCK_RESERVATIONS : reserved
   STOCK_LOCATIONS ||--o{ STOCK_MOVEMENTS : source
   STOCK_LOCATIONS ||--o{ STOCK_MOVEMENTS : destination
   STOCK_MOVEMENTS ||--|{ STOCK_MOVEMENT_ITEMS : contains
-  PRODUCTS ||--o{ STOCK_MOVEMENT_ITEMS : moved
-  PRODUCT_SERIALS o|--o{ STOCK_MOVEMENT_ITEMS : tracked
-  STOCK_MOVEMENT_ITEMS ||--o| INSTALLATION_ITEMS : posts
-  ORDERS ||--o{ STOCK_RESERVATIONS : reserves
-  TASKS o|--o{ STOCK_RESERVATIONS : allocated
-  STOCK_LOCATIONS ||--o{ STOCK_RESERVATIONS : supplies
-  PRODUCTS ||--o{ STOCK_RESERVATIONS : reserved
-  EMPLOYEES ||--o{ LOCATION_SESSIONS : authorizes
-  LOCATION_SESSIONS ||--o{ EMPLOYEE_LOCATIONS : records
+  PRODUCTS ||--o{ STOCK_MOVEMENT_ITEMS : moves
+  PRODUCT_SERIALS o|--o{ STOCK_MOVEMENT_ITEMS : tracks
+  STOCK_MOVEMENT_ITEMS o|--o| INSTALLATION_ITEMS : posts
+  ORDERS ||--o{ ORDER_AGREEMENTS : agrees
+  ORDER_AGREEMENTS ||--o{ AGREEMENT_ITEMS : details
+  ORDER_AGREEMENTS ||--o{ PAYMENT_SCHEDULES : schedules
+  ORDERS ||--o{ PAYMENTS : collects
+  PAYMENTS o|--o{ PAYMENTS : refunds
+  PAYMENTS ||--o{ PAYMENT_ALLOCATIONS : distributes
+  PAYMENT_SCHEDULES ||--o{ PAYMENT_ALLOCATIONS : settles
+  ORDERS o|--o{ EXPENSES : incurs
+  EMPLOYEES ||--o{ EMPLOYEE_LOCATIONS : reports
+  EMPLOYEES ||--o{ ATTENDANCE_RECORDS : attends
+  EMPLOYEES ||--o{ LEAVE_REQUESTS : requests
   PROFILES ||--o{ NOTIFICATIONS : receives
   PROFILES o|--o{ AUDIT_LOGS : acts
 ```
