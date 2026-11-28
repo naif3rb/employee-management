@@ -9,7 +9,7 @@ import { Fragment, useSyncExternalStore, useState, type FormEvent, type ReactNod
 import { clearDemoRole, setDemoRole } from "@/features/auth/access";
 import {
   addEvent, approveRequest, receiveIssue, closeOrder, employee, formatDate, initialData, migrateDemoCustomers, orderStates, organizationTypes,
-  taskActions, taskSteps, projectKey, projectTotals, type Data, type Order,
+  taskActions, taskSteps, projectKey, projectTotals, googleMapsLink, type Data, type Order,
 } from "./model";
 
 const groups = [
@@ -166,13 +166,18 @@ export default function Workspace({ initialOwner }: { initialOwner: boolean }) {
           const number = String(Math.max(1048, ...current.orders.map((item) => Number(item.id))) + 1);
           const date = read("date");
           const assignee = read("employee");
+          const deadline = read("deadline");
+          const mapInput = read("mapUrl");
+          const mapUrl = googleMapsLink(mapInput);
+          if (mapInput && !mapUrl) throw new Error("ألصق رابط مشاركة صالحًا من Google Maps.");
+          if (date && deadline && deadline < date) throw new Error("الموعد النهائي يجب أن يوافق موعد التركيب أو يأتي بعده.");
           const projectId = read("projectId");
           const doors = Number(read("doors"));
           const locks = Number(read("locks"));
           if (![doors, locks].every((n) => Number.isSafeInteger(n) && n > 0) || !read("model")) throw new Error("تحقق من عدد الأبواب والأقفال والموديل.");
           if (projectId && !current.projects.some((p, i) => projectKey(p, i) === projectId && p.customer === read("customer"))) throw new Error("اختر مشروعًا تابعًا للجهة.");
           return addEvent({ ...current, orders: [{
-            id: number, customer: read("customer"), service: read("service"), employee: assignee, date,
+            id: number, customer: read("customer"), service: read("service"), employee: assignee, date, deadline, mapUrl,
             projectId, doors, locks, model: read("model"),
             state: date && assignee ? "مجدول" : "جديد", task: "مكلّفة",
           }, ...current.orders] }, "تم إنشاء الطلب #" + number);
@@ -340,6 +345,8 @@ export default function Workspace({ initialOwner }: { initialOwner: boolean }) {
           <label>عدد الأبواب<input type="number" min="1" name="doors" required /></label>
           <label>عدد الأقفال المطلوبة<input type="number" min="1" name="locks" required /></label>
           <label>نوع وموديل القفل<input name="model" required maxLength={100} /></label>
+          <label>الموعد النهائي للتسليم<input name="deadline" type="date" /></label>
+          <label>موقع التركيب على Google Maps<input name="mapUrl" type="url" dir="ltr" placeholder="https://maps.app.goo.gl/..." maxLength={2000} /></label>
         </>}
         {modal === "order" && <><label>الخدمة<input name="service" required maxLength={100}/></label>{options("العامل", "employee", data.people.map((item) => item.name), false)}<label>الموعد<input name="date" type="date"/></label></>}
         {modal === "customer" && <>{options("نوع الجهة", "organizationType", organizationTypes)}<label>مسؤول التواصل (اختياري)<input name="contact" maxLength={100}/></label><label>هاتف العمل<input type="tel" name="phone" maxLength={24}/></label><label>عنوان الجهة<input name="address" required maxLength={150}/></label></>}
@@ -354,6 +361,28 @@ export default function Workspace({ initialOwner }: { initialOwner: boolean }) {
         if (!order) return null;
         return <div className="detail"><Badge value={order.state}/><h3>{order.service}</h3><p>{order.customer} · {data.customers.find((item) => item.name === order.customer)?.address}</p>
           <p>{order.employee || "غير مسند"} · {formatDate(order.date)}</p><p>حالة المهمة: {order.task}</p>
+          {order.deadline && <p>الموعد النهائي للتسليم: {formatDate(order.deadline)}</p>}
+          {order.mapUrl && googleMapsLink(order.mapUrl) && <a className="text-btn" href={googleMapsLink(order.mapUrl)} target="_blank" rel="noopener noreferrer"><MapPin size={16}/> فتح موقع التركيب في Google Maps</a>}
+          {owner && order.state !== "مغلق" && <details key={order.id}>
+            <summary>تعديل الموعد النهائي والموقع</summary>
+            <form onSubmit={(event) => {
+              event.preventDefault();
+              const fields = new FormData(event.currentTarget);
+              const deadline = String(fields.get("deadline") ?? "");
+              const mapInput = String(fields.get("mapUrl") ?? "").trim();
+              const mapUrl = googleMapsLink(mapInput);
+              if (mapInput && !mapUrl) { setMessage("ألصق رابط مشاركة صالحًا من Google Maps."); return; }
+              mutate((current) => addEvent({ ...current, orders: current.orders.map((item) => {
+                if (item.id !== order.id || item.state === "مغلق") return item;
+                if (item.date && deadline && deadline < item.date) throw new Error("الموعد النهائي يجب أن يوافق موعد التركيب أو يأتي بعده.");
+                return { ...item, deadline, mapUrl };
+              }) }, "تحديث الموعد النهائي وموقع الطلب #" + order.id), "تم حفظ الموعد النهائي والموقع.");
+            }}>
+              <label>الموعد النهائي للتسليم<input name="deadline" type="date" defaultValue={order.deadline} /></label>
+              <label>رابط Google Maps<input name="mapUrl" type="url" dir="ltr" defaultValue={order.mapUrl} maxLength={2000} /></label>
+              <button className="primary">حفظ الموعد والموقع</button>
+            </form>
+          </details>}
           {order.projectId && <p>المشروع: {data.projects.find((p,i) => projectKey(p,i) === order.projectId)?.name}</p>}
           {order.doors && <p>الأبواب: {order.doors} · الأقفال المطلوبة: {order.locks} · الموديل: {order.model}</p>}
           {order.completedDoors && <p>الأبواب المنجزة: {order.completedDoors}</p>}
@@ -370,6 +399,7 @@ export default function Workspace({ initialOwner }: { initialOwner: boolean }) {
             event.preventDefault(); const values = new FormData(event.currentTarget);
             const assignee = String(values.get("employee") ?? "");
             const date = String(values.get("date") ?? "");
+            if (date && order.deadline && date > order.deadline) { setMessage("موعد التركيب يتجاوز الموعد النهائي للتسليم."); return; }
             if (!data.people.some((worker) => worker.name === assignee)) return;
             mutate((current) => {
               const orders = current.orders.map((item): Order => item.id === order.id && item.task === "مكلّفة" && ["جديد", "مجدول"].includes(item.state) ? { ...item, state: date ? "مجدول" : "جديد", employee: assignee, date } : item);

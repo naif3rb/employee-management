@@ -2,6 +2,8 @@ export const orderStates = ["جديد", "مجدول", "قيد التنفيذ", "
 export type OrderState = typeof orderStates[number];
 export type TaskState = "مكلّفة" | "مقبولة" | "في الطريق" | "وصل" | "قيد التنفيذ" | "مكتملة";
 export type Order = {
+  deadline?: string;
+  mapUrl?: string;
   projectId?: string; doors?: number; locks?: number; model?: string; completedDoors?: number; reviewNote?: string;
   id: string; customer: string; service: string; employee: string; date: string;
   state: OrderState; task: TaskState; product?: string; quantity?: number;
@@ -89,6 +91,18 @@ export function migrateDemoCustomers(data: Data): Data {
 export const taskSteps: TaskState[] = ["مكلّفة", "مقبولة", "في الطريق", "وصل", "قيد التنفيذ", "مكتملة"];
 export function projectKey(project: Project, index: number) {
   return project.id ?? "legacy-project-" + index;
+}
+
+export function googleMapsLink(value: string) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password || url.port) return undefined;
+    const mapsPath = url.pathname === "/maps" || url.pathname.startsWith("/maps/");
+    if (url.hostname === "maps.app.goo.gl" || url.hostname === "maps.google.com" ||
+      (["google.com", "www.google.com", "goo.gl"].includes(url.hostname) && mapsPath)) return url.href;
+  } catch {
+    return undefined;
+  }
 }
 
 export function projectTotals(orders: Order[], projectId: string) {
