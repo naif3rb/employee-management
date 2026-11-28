@@ -11,8 +11,8 @@ const notices: Record<string, string> = {
   assigned: "تم إسناد المهمة.",
 };
 
-export default async function SharedWorkPage({ searchParams }: { searchParams: Promise<{ notice?: string }> }) {
-  const { notice } = await searchParams;
+export default async function SharedWorkPage({ searchParams }: { searchParams: Promise<{ notice?: string; section?: string }> }) {
+  const { notice, section } = await searchParams;
   const feedback = notice && Object.hasOwn(notices, notice) ? notices[notice] : undefined;
   const client = await workClient();
   if (!client) return <main className="content"><h1>مهام ميدان المشتركة</h1><p>{notices.setup}</p><Link href="/demo">فتح المعاينة التجريبية</Link></main>;
@@ -47,13 +47,29 @@ export default async function SharedWorkPage({ searchParams }: { searchParams: P
     { count: null, error: null }, { count: null, error: null },
   ];
 
-  return <main className="content">
-    <div className="page-heading"><div><p className="kicker">ميدان</p><h1>{owner ? "الرئيسية" : "مهامي"}</h1>{owner && <p>ملخص الإدارة والعمليات المرتبطة بقاعدة البيانات.</p>}</div><form action={signOut}><button className="text-btn">تسجيل الخروج</button></form></div>
+  const sections = [
+    ["customers","الجهات العميلة","legal_name","customer_code"],
+    ["projects","المشاريع","name","project_code"],
+    ["orders","الطلبات","order_number","operations_status"],
+    ["warehouses","المستودعات","name","city"],
+    ["products","المنتجات","name","sku"],
+    ["inventory_movements","حركة المخزون","notes","quantity"],
+    ["members","فريق العمل","name","role"],
+  ] as const;
+  const active = owner ? sections.find(([key]) => key === section) : undefined;
+  const records = active ? await client.from(active[0]).select([active[2], active[3]].join(",")).order(active[2]) : null;
+  const labels: Record<string,string> = {owner:"مالك", employee:"عامل", open:"مفتوح", closed:"مغلق", completed:"مكتمل", in_progress:"قيد التنفيذ", cancelled:"ملغى"};
+  const rows = (records?.data ?? []) as unknown as Record<string,string | number | null>[];
+  if (owner) return <div className="live-shell"><aside className="live-nav"><strong>ميدان</strong><small>إدارة العمليات</small><nav aria-label="التنقل الرئيسي"><Link href="/work">الرئيسية</Link>{sections.map(([key,label]) => <Link aria-current={section === key ? "page" : undefined} key={key} href={"/work?section="+key}>{label}</Link>)}<Link href="/work?section=tasks">المهام الميدانية</Link></nav><form action={signOut}><button>تسجيل الخروج</button></form></aside><main className="content live-body">{active ? <><div className="page-heading"><h1>{active[1]}</h1></div><section className="panel">{records?.error ? <p className="empty">تعذّر تحميل السجلات.</p> : <div className="table-scroll"><table><thead><tr><th>{active[0]==="orders" ? "رقم الطلب" : active[0]==="inventory_movements" ? "الحركة" : "الاسم"}</th><th>{{customers:"رمز الجهة",projects:"رمز المشروع",orders:"الحالة",warehouses:"المدينة",products:"رمز المنتج",inventory_movements:"الكمية",members:"الدور"}[active[0]]}</th></tr></thead><tbody>{rows.map((row,i)=><tr key={i}><td>{row[active[2]] ?? "—"}</td><td>{labels[String(row[active[3]])] ?? row[active[3]] ?? "—"}</td></tr>)}</tbody></table>{!rows.length && <p className="empty">لا توجد سجلات.</p>}</div>}</section></> : workContent()}</main></div>;
+  return <main className="content">{workContent()}</main>;
+  function workContent() {
+    return <>
+    <div className="page-heading"><div><p className="kicker">ميدان</p><h1>{owner ? section === "tasks" ? "المهام الميدانية" : "الرئيسية" : "مهامي"}</h1>{owner && <p>ملخص الإدارة والعمليات المرتبطة بقاعدة البيانات.</p>}</div><form action={signOut}><button className="text-btn">تسجيل الخروج</button></form></div>
     {feedback && <p role="status">{feedback}</p>}
     {memberError || tasks.error || workers.error || customers.error || projects.error || orders.error || warehouses.error ? <p role="alert">تعذّر تحميل بيانات العمل.</p>
       : !member ? <p>ينتظر الحساب تفعيل دوره في ميدان.</p>
       : <>
-        {owner && <section className="overview-grid work-overview" aria-label="ملخص الإدارة">
+        {owner && section !== "tasks" && <section className="overview-grid work-overview" aria-label="ملخص الإدارة">
           <article className="panel work-summary"><div className="panel-heading"><h2>الجهات</h2></div><strong>{customers.count ?? 0}</strong></article>
           <article className="panel work-summary"><div className="panel-heading"><h2>المشاريع</h2></div><strong>{projects.count ?? 0}</strong></article>
           <article className="panel work-summary"><div className="panel-heading"><h2>الطلبات</h2></div><strong>{orders.count ?? 0}</strong></article>
@@ -91,5 +107,8 @@ export default async function SharedWorkPage({ searchParams }: { searchParams: P
           </div>
         </section>
       </>}
-  </main>;
+  </>;
+  }
 }
+
+
