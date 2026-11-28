@@ -159,3 +159,40 @@ label{display:grid;gap:5px;font-size:14px;font-weight:600}
 @media(max-width:760px){.pwa-install{bottom:calc(68px + env(safe-area-inset-bottom));inset-inline-end:10px}.pwa-install-button{min-height:40px;padding:8px 12px}}
 @media(max-width:760px){.work-overview{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.work-summary{padding:10px 12px 14px}.task-assignment-form{grid-template-columns:1fr}.task-assignment-form .primary{width:100%}}
 .live-shell{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100dvh}.live-body{width:100%;margin:0 auto}.live-nav{background:#151a31;color:white;padding:24px 16px}.live-nav strong,.live-nav small,.live-nav a{display:block}.live-nav strong{font-size:28px}.live-nav nav{margin:24px 0}.live-nav a{padding:10px;border-radius:8px}.live-nav a:hover,.live-nav a[aria-current]{background:#383779}@media(max-width:760px){.live-shell{display:block}.live-nav nav{display:flex;overflow:auto;margin:8px 0}.live-nav a{white-space:nowrap}.live-nav{padding:12px}}
+
+/* Owner workspace */
+.content.live-body{max-width:1220px;min-width:0;padding:clamp(16px,3vw,40px);align-self:start}
+.live-body .page-heading{margin-bottom:18px}
+.entry-panel,.team-manager{margin-bottom:20px}
+.entry-panel summary{display:flex;align-items:center;gap:12px;cursor:pointer;padding:16px 20px;font-weight:700;color:#302b81;min-height:52px}
+.entry-panel summary::-webkit-details-marker{display:none}
+.entry-panel summary::before{content:"+";display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:#eeedff;color:#4439b8;font-size:20px}
+.entry-panel[open] summary::before{content:"−"}
+.entry-panel[open] summary{border-bottom:1px solid #e1e6f0}
+.entry-form,.entry-requisites{padding:clamp(16px,2vw,24px)}
+.entry-form{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+.entry-form h3,.entry-form fieldset,.entry-form>button,.entry-form>label:has(textarea){grid-column:1/-1}
+.entry-form h3,.team-manager h2{font-size:18px;font-weight:700}
+.entry-form h3{padding-top:12px;border-top:1px solid #e1e6f0}
+.entry-form fieldset{min-width:0;background:#f8f9fd;border:1px solid #dce1ed;padding:14px;border-radius:10px}
+.entry-form legend{font-weight:700;padding-inline:6px}
+.entry-form fieldset>div{display:grid;grid-template-columns:minmax(0,2fr) minmax(80px,1fr);gap:12px;margin-bottom:10px}
+.entry-form select,.entry-form textarea{width:100%;min-height:44px;border:1px solid #d6ddeb;border-radius:9px;background:#f9faff;color:#172039;padding:8px 10px}
+.entry-form textarea{min-height:80px}
+.account-form label:has(>input[type=checkbox]){display:flex;align-items:center;gap:9px;align-self:center}
+.account-form input[type=checkbox]{width:18px;height:18px;min-height:18px;padding:0;accent-color:#4f46e5}
+.entry-form>.primary{justify-self:start;min-width:120px;padding-inline:24px}
+.entry-form a,.entry-requisites a{color:#4238bc;text-decoration:underline;text-underline-offset:3px}
+.entry-requisites a{display:inline-block;margin:10px 0 0 18px}
+.team-manager h2{margin:16px 0 10px}
+.employee-card{padding:18px;margin:12px 0}
+.employee-card header,.employee-actions,.employee-security{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.employee-card header{justify-content:space-between;border-bottom:1px solid #e1e6f0;padding-bottom:12px;margin-bottom:14px}
+.employee-card header span{background:#eef1f7;padding:3px 12px;border-radius:20px;font-size:13px}
+.employee-card .account-form label{max-width:460px}
+.employee-security{margin-top:14px;padding-top:12px;border-top:1px solid #e1e6f0}
+.employee-card button,.entry-form fieldset button{background:#f7f8fc;border:1px solid #cbd3e3;border-radius:8px;padding:7px 13px;min-height:38px;cursor:pointer}
+.employee-card button[value=disabled],.employee-card button[value=rejected]{color:#a12335}
+.employee-card output{display:block;overflow-wrap:anywhere}
+.live-body :is(summary,button,a,input,select,textarea):focus-visible{outline:3px solid #7770ed;outline-offset:2px}
+@media(max-width:700px){.entry-form{grid-template-columns:minmax(0,1fr)}.entry-form>.primary{width:100%}.live-body .table-scroll{max-width:100%;overflow:auto}}

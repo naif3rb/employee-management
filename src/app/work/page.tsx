@@ -66,21 +66,21 @@ export default async function SharedWorkPage({ searchParams }: { searchParams: P
   const showTeam = owner && section === "members";
   const logins: {id:string;last_login:string|null}[] = showTeam ? (await client.rpc("employee_logins")).data ?? [] : [];
   const audit = showTeam ? (await client.from("audit_events").select("id,event_type,entity_id,created_at,details").eq("entity_type","member").order("created_at",{ascending:false}).limit(100)).data ?? [] : [];
-  const requests = <section><h2>طلبات التسجيل وإدارة الموظفين</h2>{team.map(person =>
-    <article key={person.id}><form className="account-form" action={reviewEmployee}>
+  const requests = <section className="team-manager"><h2>طلبات التسجيل وإدارة الموظفين</h2>{team.map(person =>
+    <article className="panel employee-card" key={person.id}><header><strong>{person.name}</strong><span>{statusLabels[person.status]}</span></header><form className="account-form" action={reviewEmployee}>
       <input type="hidden" name="id" value={person.id}/><input type="hidden" name="status" value={person.status}/>
       <label>اسم الموظف<input name="name" defaultValue={person.name} required maxLength={100}/></label>
-      <p>{statusLabels[person.status]} {person.decided_at && new Date(person.decided_at).toLocaleDateString("ar-SA")}</p>
-      <p>آخر دخول: {logins.find(row=>row.id===person.id)?.last_login ?? "—"}</p><button name="decision" value={person.status}>حفظ الاسم</button>
+      {person.decided_at && <p>آخر قرار: {new Date(person.decided_at).toLocaleDateString("ar-SA")}</p>}
+      <p>آخر دخول: {logins.find(row=>row.id===person.id)?.last_login ? new Date(logins.find(row=>row.id===person.id)!.last_login!).toLocaleString("ar-SA") : "لا يوجد دخول مسجل"}</p><div className="employee-actions"><button name="decision" value={person.status}>حفظ الاسم</button>
       {person.status !== "approved" && <button name="decision" value="approved">اعتماد وتفعيل</button>}
       {person.status === "pending" && <button name="decision" value="rejected">رفض</button>}
       {person.status === "approved" && <><button name="decision" value="suspended">إيقاف مؤقت</button><button name="decision" value="disabled">تعطيل</button></>}
-    </form><form action={endSessions}><input type="hidden" name="id" value={person.id}/><button>إنهاء الجلسات</button></form><RecoveryLink id={person.id}/></article>)}<h2>سجل العمليات</h2>{audit.map(event=><p key={event.id}>{team.find(p=>p.id===event.entity_id)?.name} · {event.event_type} · {event.details?.to && statusLabels[event.details.to]} · {new Date(event.created_at).toLocaleString("ar-SA")}</p>)}</section>;
+    </div></form><div className="employee-security"><form action={endSessions}><input type="hidden" name="id" value={person.id}/><button>إنهاء الجلسات</button></form><RecoveryLink id={person.id}/></div></article>)}<h2>سجل العمليات</h2>{!audit.length && <p className="empty">لا توجد عمليات مسجلة بعد.</p>}{audit.map(event=><p key={event.id}>{team.find(p=>p.id===event.entity_id)?.name} · {event.event_type} · {event.details?.to && statusLabels[event.details.to]} · {new Date(event.created_at).toLocaleString("ar-SA")}</p>)}</section>;
   const active = owner ? sections.find(([key]) => key === section) : undefined;
   const records = active ? await client.from(active[0]).select([active[2], active[3]].join(",")).order(active[2]) : null;
   const labels: Record<string,string> = {owner:"مالك", employee:"عامل", open:"مفتوح", closed:"مغلق", completed:"مكتمل", in_progress:"قيد التنفيذ", cancelled:"ملغى"};
   const rows = (records?.data ?? []) as unknown as Record<string,string | number | null>[];
-  if (owner) return <div className="live-shell"><aside className="live-nav"><strong>ميدان</strong><small>إدارة العمليات</small><nav aria-label="التنقل الرئيسي"><Link href="/work">الرئيسية</Link>{sections.map(([key,label]) => <Link aria-current={section === key ? "page" : undefined} key={key} href={"/work?section="+key}>{label}{key === "members" && team.some(person => person.status === "pending") && " • طلبات جديدة"}</Link>)}<Link href="/work?section=tasks">المهام الميدانية</Link></nav><form action={signOut}><button>تسجيل الخروج</button></form></aside><main className="content live-body">{section === "members" && requests}{active ? <><div className="page-heading"><h1>{active[1]}</h1></div>{feedback && <p role="status">{feedback}</p>}<Entry section={active[0]}/><section className="panel">{records?.error ? <p className="empty">تعذّر تحميل السجلات.</p> : <div className="table-scroll"><table><thead><tr><th>{active[0]==="orders" ? "رقم الطلب" : active[0]==="inventory_movements" ? "الحركة" : "الاسم"}</th><th>{{customers:"رمز الجهة",projects:"رمز المشروع",orders:"الحالة",warehouses:"المدينة",products:"رمز المنتج",inventory_movements:"الكمية",members:"الدور"}[active[0]]}</th></tr></thead><tbody>{rows.map((row,i)=><tr key={i}><td>{row[active[2]] ?? "—"}</td><td>{labels[String(row[active[3]])] ?? row[active[3]] ?? "—"}</td></tr>)}</tbody></table>{!rows.length && <p className="empty">لا توجد سجلات.</p>}</div>}</section></> : workContent()}</main></div>;
+  if (owner) return <div className="live-shell"><aside className="live-nav"><strong>ميدان</strong><small>إدارة العمليات</small><nav aria-label="التنقل الرئيسي"><Link href="/work">الرئيسية</Link>{sections.map(([key,label]) => <Link aria-current={section === key ? "page" : undefined} key={key} href={"/work?section="+key}>{label}{key === "members" && team.some(person => person.status === "pending") && " • طلبات جديدة"}</Link>)}<Link href="/work?section=tasks">المهام الميدانية</Link></nav><form action={signOut}><button>تسجيل الخروج</button></form></aside><main className="content live-body">{active ? <><div className="page-heading"><h1>{active[1]}</h1></div>{feedback && <p role="status">{feedback}</p>}{showTeam && requests}<Entry section={active[0]}/><section className="panel">{records?.error ? <p className="empty">تعذّر تحميل السجلات.</p> : <div className="table-scroll"><table><thead><tr><th>{active[0]==="orders" ? "رقم الطلب" : active[0]==="inventory_movements" ? "الحركة" : "الاسم"}</th><th>{{customers:"رمز الجهة",projects:"رمز المشروع",orders:"الحالة",warehouses:"المدينة",products:"رمز المنتج",inventory_movements:"الكمية",members:"الدور"}[active[0]]}</th></tr></thead><tbody>{rows.map((row,i)=><tr key={i}><td>{row[active[2]] ?? "—"}</td><td>{labels[String(row[active[3]])] ?? row[active[3]] ?? "—"}</td></tr>)}</tbody></table>{!rows.length && <p className="empty">لا توجد سجلات.</p>}</div>}</section></> : workContent()}</main></div>;
   return <main className="content">{workContent()}</main>;
   function workContent() {
     return <>
@@ -132,6 +132,7 @@ export default async function SharedWorkPage({ searchParams }: { searchParams: P
   </>;
   }
 }
+
 
 
 
