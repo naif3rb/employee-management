@@ -131,11 +131,6 @@ label{display:grid;gap:5px;font-size:14px;font-weight:600}
 .account-eye:hover{background:#e9ecf7}
 .account-submit{width:100%;min-height:44px}
 .account-feedback{margin-top:12px;padding:10px 12px;border-radius:9px;background:#fff1da;color:#754500;font-size:14px}
-.account-demo{margin-top:18px;padding-top:14px;border-top:1px solid #e2e6f0}
-.account-demo p{font-size:14px;color:#536380;margin-bottom:8px}
-.account-demo div{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.account-demo button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:41px;padding:4px 8px;border-radius:9px;border:1px solid #dedff1;color:#473dc8;background:#f8f7ff;font-size:14px;font-weight:650}
-.account-demo button:hover{background:#eeebff}
 .account-activation{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:14px}
 .account-loading{display:grid;place-items:center;min-height:100dvh;font-size:23px;font-weight:750}
 .sidebar-logout{display:flex;align-items:center;gap:9px;min-height:34px;padding:5px;margin-top:5px;color:#d8ddf2;font-size:13px}

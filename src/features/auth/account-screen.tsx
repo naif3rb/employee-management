@@ -1,10 +1,8 @@
 "use client";
 
-import { ArrowRight, Boxes, Eye, EyeOff, HardHat, KeyRound, ShieldCheck, UserRound, Warehouse } from "lucide-react";
+import { ArrowRight, Boxes, Eye, EyeOff, HardHat, KeyRound, ShieldCheck, Warehouse } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { setDemoRole, type DemoRole } from "./access";
 
 export type AccountMode = "login" | "forgot" | "reset" | "activate" | "mfa";
 
@@ -19,19 +17,9 @@ const copy = {
 export default function AccountScreen({ mode }: { mode: AccountMode }) {
   const [visible, setVisible] = useState(false);
   const [feedback, setFeedback] = useState("");
-  const router = useRouter();
   const screen = copy[mode];
   const hasPassword = mode === "login" || mode === "reset" || mode === "activate";
   const confirmsPassword = mode === "reset" || mode === "activate";
-
-  function enterDemo(role: DemoRole) {
-    try {
-      setDemoRole(role);
-      router.replace("/demo");
-    } catch {
-      setFeedback("تعذّر بدء المعاينة. فعّل تخزين الجلسة في المتصفح ثم أعد المحاولة.");
-    }
-  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -95,13 +83,6 @@ export default function AccountScreen({ mode }: { mode: AccountMode }) {
           {mode === "login" && (
             <>
               <Link className="account-link" href="/work">الدخول إلى المهام المشتركة</Link>
-              <div className="account-demo">
-                <p>الدخول التجريبي</p>
-                <div>
-                  <button type="button" onClick={() => enterDemo("owner")}><ShieldCheck size={18} /> تجربة المالك</button>
-                  <button type="button" onClick={() => enterDemo("employee")}><UserRound size={18} /> تجربة العامل</button>
-                </div>
-              </div>
               <div className="account-activation">
                 <Link className="account-link" href="/activate">تفعيل حساب العمل</Link>
                 <Link className="account-link" href="/mfa">معاينة التحقق بخطوتين</Link>
