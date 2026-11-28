@@ -15,7 +15,7 @@ export default async function SharedWorkPage({ searchParams }: { searchParams: P
   const { notice, section } = await searchParams;
   const feedback = notice && Object.hasOwn(notices, notice) ? notices[notice] : undefined;
   const client = await workClient();
-  if (!client) return <main className="content"><h1>مهام ميدان المشتركة</h1><p>{notices.setup}</p><Link href="/demo">فتح المعاينة التجريبية</Link></main>;
+  if (!client) return <main className="content"><h1>مهام ميدان المشتركة</h1><p>{notices.setup}</p></main>;
 
   const { data: { user } } = await client.auth.getUser();
   if (!user) return <main className="account-layout">
@@ -28,7 +28,6 @@ export default async function SharedWorkPage({ searchParams }: { searchParams: P
       <label>كلمة المرور<input type="password" name="password" autoComplete="current-password" required /></label>
       <button className="primary">دخول</button>
     </form>
-    <Link className="account-link account-activation" href="/demo">فتح المعاينة التجريبية</Link>
     </div></section>
   </main>;
 
