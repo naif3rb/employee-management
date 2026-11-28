@@ -13,7 +13,7 @@ export async function proxy(request: NextRequest) {
       setAll(values) {
         for (const { name, value } of values) request.cookies.set(name, value);
         response = NextResponse.next({ request });
-        for (const { name, value, options } of values) response.cookies.set(name, value, options);
+        for (const { name, value, options } of values) response.cookies.set(name, value, value && request.cookies.get("maydan-remember")?.value === "0" ? {...options, maxAge:undefined, expires:undefined} : options);
       },
     },
   });
@@ -22,3 +22,4 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = { matcher: "/work/:path*" };
+
