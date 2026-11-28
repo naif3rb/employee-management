@@ -34,25 +34,44 @@ export default async function SharedWorkPage({ searchParams }: { searchParams: P
 
   const { data: member, error: memberError } = await client.from("members").select("name,role").eq("id", user.id).maybeSingle();
   const owner = member?.role === "owner";
-  const [tasks, workers] = member ? await Promise.all([
+  const [tasks, workers, customers, projects, orders, warehouses] = member ? await Promise.all([
     client.from("shared_tasks").select("id,title,worker_id,deadline,map_url,status").order("created_at", { ascending: false }),
     owner ? client.from("members").select("id,name").eq("role", "employee").order("name") : Promise.resolve({ data: [], error: null }),
-  ]) : [{ data: [], error: null }, { data: [], error: null }];
+    owner ? client.from("customers").select("id", { count: "exact", head: true }) : Promise.resolve({ count: null, error: null }),
+    owner ? client.from("projects").select("id", { count: "exact", head: true }) : Promise.resolve({ count: null, error: null }),
+    owner ? client.from("orders").select("id", { count: "exact", head: true }) : Promise.resolve({ count: null, error: null }),
+    owner ? client.from("warehouses").select("id", { count: "exact", head: true }) : Promise.resolve({ count: null, error: null }),
+  ]) : [
+    { data: [], error: null }, { data: [], error: null },
+    { count: null, error: null }, { count: null, error: null },
+    { count: null, error: null }, { count: null, error: null },
+  ];
 
   return <main className="content">
-    <div className="page-heading"><h1>{owner ? "إسناد المهام" : "مهامي"}</h1><form action={signOut}><button className="text-btn">تسجيل الخروج</button></form></div>
+    <div className="page-heading"><div><p className="kicker">ميدان</p><h1>{owner ? "الرئيسية" : "مهامي"}</h1>{owner && <p>ملخص الإدارة والعمليات المرتبطة بقاعدة البيانات.</p>}</div><form action={signOut}><button className="text-btn">تسجيل الخروج</button></form></div>
     {feedback && <p role="status">{feedback}</p>}
-    {memberError || tasks.error || workers.error ? <p role="alert">تعذّر تحميل بيانات العمل.</p>
+    {memberError || tasks.error || workers.error || customers.error || projects.error || orders.error || warehouses.error ? <p role="alert">تعذّر تحميل بيانات العمل.</p>
       : !member ? <p>ينتظر الحساب تفعيل دوره في ميدان.</p>
       : <>
-        {owner && (workers.data?.length ? <form className="account-form work-card panel" action={assignTask}>
-          <label>عنوان المهمة<input name="title" required maxLength={150} /></label>
-          <label>العامل<select name="worker" required defaultValue=""><option value="" disabled>اختر العامل</option>{workers.data.map((worker) => <option key={worker.id} value={worker.id}>{worker.name}</option>)}</select></label>
-          <label>الموعد النهائي<input name="deadline" type="date" /></label>
-          <label>رابط موقع Google Maps<input name="map" type="url" maxLength={2000} dir="ltr" /></label>
-          <button className="primary">إسناد المهمة</button>
-        </form> : <p>أضف حساب عامل قبل إسناد المهام.</p>)}
-        <section className="cards" aria-label="المهام">
+        {owner && <section className="overview-grid work-overview" aria-label="ملخص الإدارة">
+          <article className="panel work-summary"><div className="panel-heading"><h2>الجهات</h2></div><strong>{customers.count ?? 0}</strong></article>
+          <article className="panel work-summary"><div className="panel-heading"><h2>المشاريع</h2></div><strong>{projects.count ?? 0}</strong></article>
+          <article className="panel work-summary"><div className="panel-heading"><h2>الطلبات</h2></div><strong>{orders.count ?? 0}</strong></article>
+          <article className="panel work-summary"><div className="panel-heading"><h2>المستودعات</h2></div><strong>{warehouses.count ?? 0}</strong></article>
+        </section>}
+        {owner && <section className="work-section">
+          <div className="panel-heading"><div><h2>إسناد مهمة جديدة</h2><p>أنشئ تكليفًا لعامل وحدد موعده وموقعه.</p></div></div>
+          {workers.data?.length ? <form className="account-form work-card panel task-assignment-form" action={assignTask}>
+            <label>عنوان المهمة<input name="title" required maxLength={150} /></label>
+            <label>العامل<select name="worker" required defaultValue=""><option value="" disabled>اختر العامل</option>{workers.data.map((worker) => <option key={worker.id} value={worker.id}>{worker.name}</option>)}</select></label>
+            <label>الموعد النهائي<input name="deadline" type="date" /></label>
+            <label>رابط موقع Google Maps<input name="map" type="url" maxLength={2000} dir="ltr" /></label>
+            <button className="primary">إسناد المهمة</button>
+          </form> : <p className="work-empty panel">أضف حساب عامل قبل إسناد المهام.</p>}
+        </section>}
+        <section className="work-section" aria-label="المهام">
+          {owner && <div className="work-section-heading"><div><h2>أحدث المهام</h2><p>متابعة المهام المسندة للعاملين.</p></div></div>}
+          <div className="cards">
           {!tasks.data?.length && <p>لا توجد مهام بعد.</p>}
           {tasks.data?.map((task) => {
             const map = task.map_url && googleMapsLink(task.map_url);
@@ -69,6 +88,7 @@ export default async function SharedWorkPage({ searchParams }: { searchParams: P
               </form>}
             </article>;
           })}
+          </div>
         </section>
       </>}
   </main>;
