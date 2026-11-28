@@ -1,5 +1,2 @@
-import AccountScreen from "@/features/auth/account-screen";
-
-export default function Page() {
-  return <AccountScreen mode="mfa" />;
-}
+import { redirect } from "next/navigation";
+export default function Page(){redirect("/work");}

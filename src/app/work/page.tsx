@@ -1,135 +1,57 @@
-import {Finance} from "./finance";
-import {reviewTask} from "./entry-actions";
-import {Entry} from "./entry";
-import {RecoveryLink, LoginPassword} from "@/features/auth/password-controls";
+import { Stock } from "./stock";
+import { Finance } from "./finance";
+import { moveStock, reviewTask } from "./entry-actions";
+import { Entry } from "./entry";
+import { RecoveryLink, LoginPassword } from "@/features/auth/password-controls";
 import Link from "next/link";
 import { googleMapsLink } from "@/features/operations/model";
-import { workClient } from "@/features/shared-work/supabase";
+import { currentMember } from "@/features/shared-work/auth";
+import { getDb, type Member } from "@/features/shared-work/db";
 import { advanceTask, endSessions, assignTask, reviewEmployee, signIn, signOut } from "./actions";
 
-const notices: Record<string, string> = {
-  payment_failed:"تعذّر تسجيل الدفعة. تحقق من الرصيد والتاريخ.", saved:"تم الحفظ.", duplicate:"هذا الرمز أو الطلب مسجل مسبقًا.", entry_invalid:"تعذّر الحفظ. تحقق من البيانات وتطابق المشروع مع الجهة والكمية المتاحة للإسناد.",
-  registered: "تم تسجيل طلبك. ادخل باسم المستخدم لمتابعة حالته.", verify: "راجع بريدك لتأكيد الحساب ثم سجّل الدخول.",
-  setup: "يتطلب العمل المشترك إعداد اتصال Supabase.",
-  login: "تعذّر تسجيل الدخول. راجع بيانات الحساب.",
-  invalid: "أدخل عنوان المهمة ورابط Google Maps صالحًا عند إضافة الموقع.",
-  save: "تعذّر حفظ التغيير. تحقق من الصلاحية أو حدّث الصفحة.",
-  assigned: "تم إسناد المهمة.",
-};
+const notices: Record<string,string>={stock_failed:"تعذّر ترحيل الكمية. تحقق من رصيد المستودع والكمية المخصصة للمهمة.",payment_failed:"تعذّر تسجيل الدفعة. تحقق من الرصيد والتاريخ.",saved:"تم الحفظ.",duplicate:"هذا الرمز أو الطلب مسجل مسبقًا.",entry_invalid:"تعذّر الحفظ. تحقق من البيانات وتطابق المشروع مع الجهة والكمية المتاحة للإسناد.",registered:"تم تسجيل طلبك. ينتظر الحساب موافقة المالك.",setup:"أدخل إعداد كلمة مرور المالك قبل أول دخول.",login:"تعذّر تسجيل الدخول. راجع بيانات الحساب.",account_status:"الحساب بانتظار موافقة المالك أو موقوف.",invalid:"أدخل عنوان المهمة ورابط Google Maps صالحًا عند إضافة الموقع.",save:"تعذّر حفظ التغيير. تحقق من الصلاحية أو حدّث الصفحة.",assigned:"تم إسناد المهمة."};
+const statusLabels:Record<string,string>={pending:"بانتظار الموافقة",rejected:"الحساب مرفوض",suspended:"الحساب موقوف مؤقتًا",disabled:"الحساب معطّل",approved:"معتمد"};
+type Task={id:string;title:string;order_id:string|null;instructions:string|null;worker_id:string;worker_name:string|null;deadline:string|null;map_url:string|null;status:string};
+const sections=[
+  ["customers","الجهات العميلة","legal_name","customer_code"],
+  ["projects","المشاريع","name","project_code"],
+  ["orders","الطلبات","order_number","operations_status"],
+  ["warehouses","المستودعات","name","city"],
+  ["products","المنتجات","name","sku"],
+  ["inventory_movements","حركة المخزون","notes","quantity"],
+  ["members","فريق العمل","name","role"],
+] as const;
 
-export default async function SharedWorkPage({ searchParams }: { searchParams: Promise<{ notice?: string; section?: string }> }) {
-  const { notice, section } = await searchParams;
-  const feedback = notice && Object.hasOwn(notices, notice) ? notices[notice] : undefined;
-  const client = await workClient();
-  if (!client) return <main className="content"><h1>مهام ميدان المشتركة</h1><p>{notices.setup}</p></main>;
+export default async function SharedWorkPage({searchParams}:{searchParams:Promise<{notice?:string;section?:string}>}){
+  const {notice,section}=await searchParams;
+  const feedback=notice&&Object.hasOwn(notices,notice)?notices[notice]:undefined;
+  const member=await currentMember();
+  if(!member)return <main className="account-layout"><aside className="account-rail"><div className="account-brand"><strong>ميدان</strong></div></aside><section className="account-main"><div className="account-card"><h1>دخول حساب العمل</h1><p className="account-description">سجّل الدخول بحساب المؤسسة للوصول إلى المهام المشتركة.</p>{feedback&&<p role="status">{feedback}</p>}<form className="account-form" action={signIn}><label>اسم المستخدم أو البريد الإلكتروني<input type="text" name="email" autoComplete="username" required/></label><LoginPassword/><button className="primary">دخول</button></form><Link href="/forgot-password">نسيت كلمة المرور</Link> · <Link href="/register">إنشاء حساب موظف</Link></div></section></main>;
+  if(member.status!=="approved")return <main className="account-main"><section className="account-card"><h1>{statusLabels[member.status]??"حالة الحساب"}</h1><p>حسابك لا يستطيع استخدام مساحة العمل حاليًا.</p><form action={signOut}><button>تسجيل الخروج</button></form></section></main>;
 
-  const { data: { user } } = await client.auth.getUser();
-  if (!user) return <main className="account-layout">
-    <aside className="account-rail"><div className="account-brand"><strong>ميدان</strong></div></aside>
-    <section className="account-main"><div className="account-card"><h1>دخول حساب العمل</h1>
-    <p className="account-description">سجّل الدخول بحساب المؤسسة للوصول إلى المهام المشتركة.</p>
-    {feedback && <p role="status">{feedback}</p>}
-    <form className="account-form" action={signIn}>
-      <label>اسم المستخدم أو البريد الإلكتروني<input type="text" name="email" autoComplete="username" required /></label>
-      <LoginPassword/>
-      <button className="primary">دخول</button>
-    </form>
-    <Link href="/forgot-password">نسيت كلمة المرور</Link> · <Link href="/register">إنشاء حساب موظف</Link></div></section>
-  </main>;
+  const owner=member.role==="owner";
+  const taskRows=getDb().prepare(`SELECT t.id,t.title,t.order_id,t.instructions,t.worker_id,m.name AS worker_name,t.deadline,t.map_url,t.status
+    FROM shared_tasks t LEFT JOIN members m ON m.id=t.worker_id ${owner?"":"WHERE t.worker_id=?"} ORDER BY t.created_at DESC LIMIT 100`)
+    .all(...(owner?[]:[member.id])) as Task[];
+  const workers=owner?getDb().prepare("SELECT id,name FROM members WHERE role='employee' AND status='approved' ORDER BY name").all() as {id:string;name:string}[]:[];
+  const counts=owner?{
+    customers:(getDb().prepare("SELECT COUNT(*) n FROM customers").get() as {n:number}).n,
+    projects:(getDb().prepare("SELECT COUNT(*) n FROM projects").get() as {n:number}).n,
+    orders:(getDb().prepare("SELECT COUNT(*) n FROM orders").get() as {n:number}).n,
+    warehouses:(getDb().prepare("SELECT COUNT(*) n FROM warehouses").get() as {n:number}).n,
+  }:null;
+  const team=owner?getDb().prepare("SELECT id,name,username,email,status,decided_at,last_login FROM members WHERE role='employee' ORDER BY created_at DESC").all() as (Member&{decided_at:string|null})[]:[];
+  const showTeam=owner&&section==="members";
+  const auditRows=showTeam?getDb().prepare("SELECT id,event_type,entity_id,created_at,details FROM audit_events WHERE entity_type='member' ORDER BY created_at DESC LIMIT 100").all() as {id:number;event_type:string;entity_id:string|null;created_at:string;details:string}[]:[];
+  const auditEvents=auditRows.map(e=>({...e,details:JSON.parse(e.details||"{}") as Record<string,string>}));
+  const deliveries=!owner?getDb().prepare("SELECT id,task_id,quantity,received_at FROM stock_deliveries WHERE task_id IN (SELECT id FROM shared_tasks WHERE worker_id=?)").all(member.id) as {id:string;task_id:string;quantity:number;received_at:string|null}[]:[];
+  const active=owner?sections.find(([key])=>key===section):undefined;
+  const rows=active?getDb().prepare(`SELECT ${active[2]} AS primary_value,${active[3]} AS secondary_value FROM ${active[0]} ORDER BY ${active[2]} LIMIT 500`).all() as {primary_value:string|number|null;secondary_value:string|number|null}[]:[];
+  const labels:Record<string,string>={owner:"مالك",employee:"عامل",open:"مفتوح",closed:"مغلق",completed:"مكتمل",in_progress:"قيد التنفيذ",cancelled:"ملغى",new:"جديد",assigned:"مسند",pending_review:"بانتظار المراجعة",partial:"جزئي",paid:"مدفوع",unpaid:"غير مدفوع"};
+  const requests=<section className="team-manager"><h2>طلبات التسجيل وإدارة الموظفين</h2>{team.map(person=><article className="panel employee-card" key={person.id}><header><strong>{person.name}</strong><span>{statusLabels[person.status]}</span></header><p>اسم المستخدم: {person.username}</p><form className="account-form" action={reviewEmployee}><input type="hidden" name="id" value={person.id}/><input type="hidden" name="status" value={person.status}/><label>اسم الموظف<input name="name" defaultValue={person.name} required maxLength={100}/></label>{person.decided_at&&<p>آخر قرار: {new Date(person.decided_at).toLocaleDateString("ar-SA")}</p>}<p>آخر دخول: {person.last_login?new Date(person.last_login).toLocaleString("ar-SA"):"لا يوجد دخول مسجل"}</p><div className="employee-actions"><button name="decision" value={person.status}>حفظ الاسم</button>{person.status!=="approved"&&<button name="decision" value="approved">اعتماد وتفعيل</button>}{person.status==="pending"&&<button name="decision" value="rejected">رفض</button>}{person.status==="approved"&&<><button name="decision" value="suspended">إيقاف مؤقت</button><button name="decision" value="disabled">تعطيل</button></>}</div></form><div className="employee-security"><form action={endSessions}><input type="hidden" name="id" value={person.id}/><button>إنهاء الجلسات</button></form><RecoveryLink id={person.id}/></div></article>)}<h2>سجل العمليات</h2>{!auditEvents.length&&<p className="empty">لا توجد عمليات مسجلة بعد.</p>}{auditEvents.map(e=><p key={e.id}>{team.find(p=>p.id===e.entity_id)?.name} · {e.event_type} · {statusLabels[e.details.to]??""} · {new Date(e.created_at).toLocaleString("ar-SA")}</p>)}</section>;
+  const taskList=()=> <section className="work-section" aria-label="المهام">{owner&&<div className="work-section-heading"><div><h2>أحدث المهام</h2><p>متابعة المهام المسندة للعاملين.</p></div></div>}<div className="cards">{!taskRows.length&&<p>لا توجد مهام بعد.</p>}{taskRows.map(task=>{const map=task.map_url&&googleMapsLink(task.map_url);const states:Record<string,string>={assigned:"مسندة",accepted:"مقبولة",in_progress:"قيد التنفيذ",pending_review:"بانتظار مراجعة المالك",returned:"معادة للاستكمال",completed:"مكتملة"};return <article className="work-card panel" key={task.id}><h2>{task.title}</h2><p>{states[task.status]??task.status}</p>{owner&&<p>{task.worker_name}</p>}{task.deadline&&<p>الموعد النهائي {task.deadline}</p>}{map&&<a className="text-btn" href={map} target="_blank" rel="noopener noreferrer">فتح الموقع في Google Maps</a>}{deliveries.filter(d=>d.task_id===task.id).map(d=><form key={d.id} action={moveStock}><input type="hidden" name="mode" value="accept"/><input type="hidden" name="key" value={d.id}/><p>كمية التسليم: {d.quantity}</p>{d.received_at?<p>تم الاستلام</p>:<button className="primary">تأكيد استلام العهدة</button>}</form>)}{task.instructions&&<p>{task.instructions}</p>}{owner&&task.status==="pending_review"&&<form action={reviewTask}><input type="hidden" name="task" value={task.id}/><button name="decision" value="approve">اعتماد التنفيذ</button><button name="decision" value="return">إعادة للاستكمال</button></form>}{!owner&&task.status!=="pending_review"&&task.status!=="completed"&&<form action={advanceTask}><input name="task" type="hidden" value={task.id}/><input name="status" type="hidden" value={task.status}/><button className="primary">{task.status==="assigned"?"قبول المهمة":task.status==="in_progress"?"إرسال للمراجعة":"بدء التنفيذ"}</button></form>}</article>})}</div></section>;
+  const workContent=()=> <><div className="page-heading"><div><p className="kicker">ميدان</p><h1>{owner?(section==="tasks"?"المهام الميدانية":"الرئيسية"):"مهامي"}</h1>{owner&&<p>ملخص الإدارة والعمليات المرتبطة بقاعدة البيانات.</p>}</div><form action={signOut}><button className="text-btn">تسجيل الخروج</button></form></div>{feedback&&<p role="status">{feedback}</p>}{owner&&counts&&section!=="tasks"&&<section className="overview-grid work-overview" aria-label="ملخص الإدارة">{[["الجهات",counts.customers],["المشاريع",counts.projects],["الطلبات",counts.orders],["المستودعات",counts.warehouses]].map(([label,count])=><article className="panel work-summary" key={label}><div className="panel-heading"><h2>{label}</h2></div><strong>{count}</strong></article>)}</section>}{owner&&<section className="work-section"><div className="panel-heading"><div><h2>إسناد مهمة جديدة</h2><p>أنشئ تكليفًا لعامل وحدد موعده وموقعه.</p></div></div>{workers.length?<form className="account-form work-card panel task-assignment-form" action={assignTask}><label>عنوان المهمة<input name="title" required maxLength={150}/></label><label>العامل<select name="worker" required defaultValue=""><option value="" disabled>اختر العامل</option>{workers.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label><label>الموعد النهائي<input name="deadline" type="date"/></label><label>رابط موقع Google Maps<input name="map" type="url" maxLength={2000} dir="ltr"/></label><button className="primary">إسناد المهمة</button></form>:<p className="work-empty panel">أضف حساب عامل قبل إسناد المهام.</p>}</section>}{taskList()}</>;
 
-  const { data: member, error: memberError } = await client.from("members").select("name,role,status").eq("id", user.id).maybeSingle();
-  const statusLabels: Record<string,string> = {pending:"بانتظار الموافقة",rejected:"الحساب مرفوض",suspended:"الحساب موقوف مؤقتًا",disabled:"الحساب معطّل",approved:"معتمد"};
-  if (member && member.status !== "approved") return <main className="account-main"><section className="account-card"><h1>{statusLabels[member.status]}</h1><form action={signOut}><button>تسجيل الخروج</button></form></section></main>;
-  const owner = member?.role === "owner";
-  const [tasks, workers, customers, projects, orders, warehouses] = member ? await Promise.all([
-    client.from("shared_tasks").select("id,title,order_id,instructions,worker_id,deadline,map_url,status").order("created_at", { ascending: false }),
-    owner ? client.from("members").select("id,name").eq("role", "employee").eq("status","approved").order("name") : Promise.resolve({ data: [], error: null }),
-    owner ? client.from("customers").select("id", { count: "exact", head: true }) : Promise.resolve({ count: null, error: null }),
-    owner ? client.from("projects").select("id", { count: "exact", head: true }) : Promise.resolve({ count: null, error: null }),
-    owner ? client.from("orders").select("id", { count: "exact", head: true }) : Promise.resolve({ count: null, error: null }),
-    owner ? client.from("warehouses").select("id", { count: "exact", head: true }) : Promise.resolve({ count: null, error: null }),
-  ]) : [
-    { data: [], error: null }, { data: [], error: null },
-    { count: null, error: null }, { count: null, error: null },
-    { count: null, error: null }, { count: null, error: null },
-  ];
-
-  const sections = [
-    ["customers","الجهات العميلة","legal_name","customer_code"],
-    ["projects","المشاريع","name","project_code"],
-    ["orders","الطلبات","order_number","operations_status"],
-    ["warehouses","المستودعات","name","city"],
-    ["products","المنتجات","name","sku"],
-    ["inventory_movements","حركة المخزون","notes","quantity"],
-    ["members","فريق العمل","name","role"],
-  ] as const;
-  const team = owner ? (await client.from("members").select("id,name,status,decided_at").eq("role","employee").order("name")).data ?? [] : [];
-  const showTeam = owner && section === "members";
-  const logins: {id:string;last_login:string|null}[] = showTeam ? (await client.rpc("employee_logins")).data ?? [] : [];
-  const audit = showTeam ? (await client.from("audit_events").select("id,event_type,entity_id,created_at,details").eq("entity_type","member").order("created_at",{ascending:false}).limit(100)).data ?? [] : [];
-  const requests = <section className="team-manager"><h2>طلبات التسجيل وإدارة الموظفين</h2>{team.map(person =>
-    <article className="panel employee-card" key={person.id}><header><strong>{person.name}</strong><span>{statusLabels[person.status]}</span></header><form className="account-form" action={reviewEmployee}>
-      <input type="hidden" name="id" value={person.id}/><input type="hidden" name="status" value={person.status}/>
-      <label>اسم الموظف<input name="name" defaultValue={person.name} required maxLength={100}/></label>
-      {person.decided_at && <p>آخر قرار: {new Date(person.decided_at).toLocaleDateString("ar-SA")}</p>}
-      <p>آخر دخول: {logins.find(row=>row.id===person.id)?.last_login ? new Date(logins.find(row=>row.id===person.id)!.last_login!).toLocaleString("ar-SA") : "لا يوجد دخول مسجل"}</p><div className="employee-actions"><button name="decision" value={person.status}>حفظ الاسم</button>
-      {person.status !== "approved" && <button name="decision" value="approved">اعتماد وتفعيل</button>}
-      {person.status === "pending" && <button name="decision" value="rejected">رفض</button>}
-      {person.status === "approved" && <><button name="decision" value="suspended">إيقاف مؤقت</button><button name="decision" value="disabled">تعطيل</button></>}
-    </div></form><div className="employee-security"><form action={endSessions}><input type="hidden" name="id" value={person.id}/><button>إنهاء الجلسات</button></form><RecoveryLink id={person.id}/></div></article>)}<h2>سجل العمليات</h2>{!audit.length && <p className="empty">لا توجد عمليات مسجلة بعد.</p>}{audit.map(event=><p key={event.id}>{team.find(p=>p.id===event.entity_id)?.name} · {event.event_type} · {event.details?.to && statusLabels[event.details.to]} · {new Date(event.created_at).toLocaleString("ar-SA")}</p>)}</section>;
-  const active = owner ? sections.find(([key]) => key === section) : undefined;
-  const records = active ? await client.from(active[0]).select([active[2], active[3]].join(",")).order(active[2]) : null;
-  const labels: Record<string,string> = {owner:"مالك", employee:"عامل", open:"مفتوح", closed:"مغلق", completed:"مكتمل", in_progress:"قيد التنفيذ", cancelled:"ملغى"};
-  const rows = (records?.data ?? []) as unknown as Record<string,string | number | null>[];
-  if (owner) return <div className="live-shell"><aside className="live-nav"><strong>ميدان</strong><small>إدارة العمليات</small><nav aria-label="التنقل الرئيسي"><Link href="/work">الرئيسية</Link>{sections.map(([key,label]) => <Link aria-current={section === key ? "page" : undefined} key={key} href={"/work?section="+key}>{label}{key === "members" && team.some(person => person.status === "pending") && " • طلبات جديدة"}</Link>)}<Link href="/work?section=finance" aria-current={section==="finance" ? "page" : undefined}>المالية والتحصيل</Link><Link href="/work?section=tasks">المهام الميدانية</Link></nav><form action={signOut}><button>تسجيل الخروج</button></form></aside><main className="content live-body">{active ? <><div className="page-heading"><h1>{active[1]}</h1></div>{feedback && <p role="status">{feedback}</p>}{showTeam && requests}<Entry section={active[0]}/><section className="panel">{records?.error ? <p className="empty">تعذّر تحميل السجلات.</p> : <div className="table-scroll"><table><thead><tr><th>{active[0]==="orders" ? "رقم الطلب" : active[0]==="inventory_movements" ? "الحركة" : "الاسم"}</th><th>{{customers:"رمز الجهة",projects:"رمز المشروع",orders:"الحالة",warehouses:"المدينة",products:"رمز المنتج",inventory_movements:"الكمية",members:"الدور"}[active[0]]}</th></tr></thead><tbody>{rows.map((row,i)=><tr key={i}><td>{row[active[2]] ?? "—"}</td><td>{labels[String(row[active[3]])] ?? row[active[3]] ?? "—"}</td></tr>)}</tbody></table>{!rows.length && <p className="empty">لا توجد سجلات.</p>}</div>}</section></> : section==="finance" ? <>{feedback && <p role="status">{feedback}</p>}<Finance/></> : workContent()}</main></div>;
+  if(owner)return <div className="live-shell"><aside className="live-nav"><strong>ميدان</strong><small>إدارة العمليات</small><nav aria-label="التنقل الرئيسي"><Link href="/work">الرئيسية</Link>{sections.map(([key,label])=><Link aria-current={section===key?"page":undefined} key={key} href={"/work?section="+key}>{label}{key==="members"&&team.some(p=>p.status==="pending")&&" • طلبات جديدة"}</Link>)}<Link href="/work?section=finance" aria-current={section==="finance"?"page":undefined}>المالية والتحصيل</Link><Link href="/work?section=tasks">المهام الميدانية</Link></nav><form action={signOut}><button>تسجيل الخروج</button></form></aside><main className="content live-body">{active?<><div className="page-heading"><h1>{active[1]}</h1></div>{feedback&&<p role="status">{feedback}</p>}{showTeam&&requests}<Entry section={active[0]}/>{active[0]==="inventory_movements"&&<Stock/>}<section className="panel"><div className="table-scroll"><table><thead><tr><th>{active[0]==="orders"?"رقم الطلب":active[0]==="inventory_movements"?"الحركة":"الاسم"}</th><th>{{customers:"رمز الجهة",projects:"رمز المشروع",orders:"الحالة",warehouses:"المدينة",products:"رمز المنتج",inventory_movements:"الكمية",members:"الدور"}[active[0]]}</th></tr></thead><tbody>{rows.map((row,i)=><tr key={i}><td>{row.primary_value??"—"}</td><td>{labels[String(row.secondary_value)]??row.secondary_value??"—"}</td></tr>)}</tbody></table>{!rows.length&&<p className="empty">لا توجد سجلات.</p>}</div></section></>:section==="finance"?<>{feedback&&<p role="status">{feedback}</p>}<Finance/></>:workContent()}</main></div>;
   return <main className="content">{workContent()}</main>;
-  function workContent() {
-    return <>
-    <div className="page-heading"><div><p className="kicker">ميدان</p><h1>{owner ? section === "tasks" ? "المهام الميدانية" : "الرئيسية" : "مهامي"}</h1>{owner && <p>ملخص الإدارة والعمليات المرتبطة بقاعدة البيانات.</p>}</div><form action={signOut}><button className="text-btn">تسجيل الخروج</button></form></div>
-    {feedback && <p role="status">{feedback}</p>}
-    {memberError || tasks.error || workers.error || customers.error || projects.error || orders.error || warehouses.error ? <p role="alert">تعذّر تحميل بيانات العمل.</p>
-      : !member ? <p>ينتظر الحساب تفعيل دوره في ميدان.</p>
-      : <>
-        {owner && section !== "tasks" && <section className="overview-grid work-overview" aria-label="ملخص الإدارة">
-          <article className="panel work-summary"><div className="panel-heading"><h2>الجهات</h2></div><strong>{customers.count ?? 0}</strong></article>
-          <article className="panel work-summary"><div className="panel-heading"><h2>المشاريع</h2></div><strong>{projects.count ?? 0}</strong></article>
-          <article className="panel work-summary"><div className="panel-heading"><h2>الطلبات</h2></div><strong>{orders.count ?? 0}</strong></article>
-          <article className="panel work-summary"><div className="panel-heading"><h2>المستودعات</h2></div><strong>{warehouses.count ?? 0}</strong></article>
-        </section>}
-        {owner && <section className="work-section">
-          <div className="panel-heading"><div><h2>إسناد مهمة جديدة</h2><p>أنشئ تكليفًا لعامل وحدد موعده وموقعه.</p></div></div>
-          {workers.data?.length ? <form className="account-form work-card panel task-assignment-form" action={assignTask}>
-            <label>عنوان المهمة<input name="title" required maxLength={150} /></label>
-            <label>العامل<select name="worker" required defaultValue=""><option value="" disabled>اختر العامل</option>{workers.data.map((worker) => <option key={worker.id} value={worker.id}>{worker.name}</option>)}</select></label>
-            <label>الموعد النهائي<input name="deadline" type="date" /></label>
-            <label>رابط موقع Google Maps<input name="map" type="url" maxLength={2000} dir="ltr" /></label>
-            <button className="primary">إسناد المهمة</button>
-          </form> : <p className="work-empty panel">أضف حساب عامل قبل إسناد المهام.</p>}
-        </section>}
-        <section className="work-section" aria-label="المهام">
-          {owner && <div className="work-section-heading"><div><h2>أحدث المهام</h2><p>متابعة المهام المسندة للعاملين.</p></div></div>}
-          <div className="cards">
-          {!tasks.data?.length && <p>لا توجد مهام بعد.</p>}
-          {tasks.data?.map((task) => {
-            const map = task.map_url && googleMapsLink(task.map_url);
-            const states: Record<string,string> = {assigned:"مسندة",accepted:"مقبولة",in_progress:"قيد التنفيذ",pending_review:"بانتظار مراجعة المالك",returned:"معادة للاستكمال",completed:"مكتملة"}; const status = states[task.status];
-            return <article className="work-card panel" key={task.id}>
-              <h2>{task.title}</h2><p>{status}</p>
-              {owner && <p>{workers.data?.find((worker) => worker.id === task.worker_id)?.name}</p>}
-              {task.deadline && <p>الموعد النهائي {task.deadline}</p>}
-              {map && <a className="text-btn" href={map} target="_blank" rel="noopener noreferrer">فتح الموقع في Google Maps</a>}
-              {task.instructions && <p>{task.instructions}</p>}
-              {owner && task.status==="pending_review" && <form action={reviewTask}><input type="hidden" name="task" value={task.id}/><button name="decision" value="approve">اعتماد التنفيذ</button><button name="decision" value="return">إعادة للاستكمال</button></form>}
-              {!owner && task.status !== "pending_review" && task.status !== "completed" && <form action={advanceTask}>
-                <input name="task" type="hidden" value={task.id} />
-                <input name="status" type="hidden" value={task.status} />
-                <button className="primary">{task.status === "assigned" ? "قبول المهمة" : !task.order_id ? "إكمال المهمة" : task.status==="in_progress" ? "إرسال للمراجعة" : "بدء التنفيذ"}</button>
-              </form>}
-            </article>;
-          })}
-          </div>
-        </section>
-      </>}
-  </>;
-  }
 }

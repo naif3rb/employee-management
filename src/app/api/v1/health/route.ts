@@ -1,5 +1,10 @@
+import { getDb } from "@/features/shared-work/db";
+
 export function GET() {
-  return Response.json({ status: "ok" }, {
-    headers: { "Cache-Control": "no-store" },
-  });
+  try {
+    getDb().prepare("SELECT 1").get();
+    return Response.json({ status: "ok", database: "ready" }, { headers: { "Cache-Control": "no-store" } });
+  } catch {
+    return Response.json({ status: "unavailable" }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
 }

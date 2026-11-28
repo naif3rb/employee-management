@@ -1,5 +1,2 @@
-import DemoGate from "@/features/auth/demo-gate";
-
-export default function DemoPage() {
-  return <DemoGate />;
-}
+import { redirect } from "next/navigation";
+export default function DemoPage(){redirect("/work");}
