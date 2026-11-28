@@ -94,6 +94,7 @@ export default function AccountScreen({ mode }: { mode: AccountMode }) {
           {feedback && <p className="account-feedback" role="status">{feedback}</p>}
           {mode === "login" && (
             <>
+              <Link className="account-link" href="/work">الدخول إلى المهام المشتركة</Link>
               <div className="account-demo">
                 <p>الدخول التجريبي</p>
                 <div>

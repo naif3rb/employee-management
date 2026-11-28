@@ -1,0 +1,70 @@
+import Link from "next/link";
+import { googleMapsLink } from "@/features/operations/model";
+import { workClient } from "@/features/shared-work/supabase";
+import { advanceTask, assignTask, signIn, signOut } from "./actions";
+
+const notices: Record<string, string> = {
+  setup: "يتطلب العمل المشترك إعداد اتصال Supabase.",
+  login: "تعذّر تسجيل الدخول. راجع بيانات الحساب.",
+  invalid: "أدخل عنوان المهمة ورابط Google Maps صالحًا عند إضافة الموقع.",
+  save: "تعذّر حفظ التغيير. تحقق من الصلاحية أو حدّث الصفحة.",
+  assigned: "تم إسناد المهمة.",
+};
+
+export default async function SharedWorkPage({ searchParams }: { searchParams: Promise<{ notice?: string }> }) {
+  const { notice } = await searchParams;
+  const feedback = notice && Object.hasOwn(notices, notice) ? notices[notice] : undefined;
+  const client = await workClient();
+  if (!client) return <main className="content"><h1>مهام ميدان المشتركة</h1><p>{notices.setup}</p><Link href="/login">العودة إلى المعاينة</Link></main>;
+
+  const { data: { user } } = await client.auth.getUser();
+  if (!user) return <main className="content"><h1>دخول حساب العمل</h1>
+    {feedback && <p role="status">{feedback}</p>}
+    <form className="account-form" action={signIn}>
+      <label>البريد الإلكتروني<input type="email" name="email" autoComplete="username" required /></label>
+      <label>كلمة المرور<input type="password" name="password" autoComplete="current-password" required /></label>
+      <button className="primary">دخول</button>
+    </form>
+  </main>;
+
+  const { data: member, error: memberError } = await client.from("members").select("name,role").eq("id", user.id).maybeSingle();
+  const owner = member?.role === "owner";
+  const [tasks, workers] = member ? await Promise.all([
+    client.from("shared_tasks").select("id,title,worker_id,deadline,map_url,status").order("created_at", { ascending: false }),
+    owner ? client.from("members").select("id,name").eq("role", "employee").order("name") : Promise.resolve({ data: [], error: null }),
+  ]) : [{ data: [], error: null }, { data: [], error: null }];
+
+  return <main className="content">
+    <div className="page-heading"><h1>{owner ? "إسناد المهام" : "مهامي"}</h1><form action={signOut}><button className="text-btn">تسجيل الخروج</button></form></div>
+    {feedback && <p role="status">{feedback}</p>}
+    {memberError || tasks.error || workers.error ? <p role="alert">تعذّر تحميل بيانات العمل.</p>
+      : !member ? <p>ينتظر الحساب تفعيل دوره في ميدان.</p>
+      : <>
+        {owner && (workers.data?.length ? <form className="account-form work-card panel" action={assignTask}>
+          <label>عنوان المهمة<input name="title" required maxLength={150} /></label>
+          <label>العامل<select name="worker" required defaultValue=""><option value="" disabled>اختر العامل</option>{workers.data.map((worker) => <option key={worker.id} value={worker.id}>{worker.name}</option>)}</select></label>
+          <label>الموعد النهائي<input name="deadline" type="date" /></label>
+          <label>رابط موقع Google Maps<input name="map" type="url" maxLength={2000} dir="ltr" /></label>
+          <button className="primary">إسناد المهمة</button>
+        </form> : <p>أضف حساب عامل قبل إسناد المهام.</p>)}
+        <section className="cards" aria-label="المهام">
+          {!tasks.data?.length && <p>لا توجد مهام بعد.</p>}
+          {tasks.data?.map((task) => {
+            const map = task.map_url && googleMapsLink(task.map_url);
+            const status = task.status === "completed" ? "مكتملة" : task.status === "accepted" ? "مقبولة" : "مسندة";
+            return <article className="work-card panel" key={task.id}>
+              <h2>{task.title}</h2><p>{status}</p>
+              {owner && <p>{workers.data?.find((worker) => worker.id === task.worker_id)?.name}</p>}
+              {task.deadline && <p>الموعد النهائي {task.deadline}</p>}
+              {map && <a className="text-btn" href={map} target="_blank" rel="noopener noreferrer">فتح الموقع في Google Maps</a>}
+              {!owner && task.status !== "completed" && <form action={advanceTask}>
+                <input name="task" type="hidden" value={task.id} />
+                <input name="status" type="hidden" value={task.status} />
+                <button className="primary">{task.status === "assigned" ? "قبول المهمة" : "إكمال المهمة"}</button>
+              </form>}
+            </article>;
+          })}
+        </section>
+      </>}
+  </main>;
+}
