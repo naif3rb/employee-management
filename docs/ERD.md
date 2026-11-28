@@ -2,6 +2,22 @@
 
 يعرض الرسم العلاقات المركزية. تفاصيل السجلات المساندة والقيود في [تصميم قاعدة البيانات](DATABASE.md).
 
+الجداول المطبقة في أساس المرحلة 04 هي فقط المبيّنة أدناه. بقية الرسم تصور لاحق ولم تطبق بعد.
+
+```mermaid
+erDiagram
+  AUTH_USERS ||--o| MEMBERS : identifies
+  CUSTOMERS ||--o{ CUSTOMER_CONTACTS : contacts
+  CUSTOMERS ||--o{ PROJECTS : commissions
+  CUSTOMERS ||--o{ ORDERS : submits
+  PROJECTS o|--o{ ORDERS : groups
+  ORDERS ||--|{ ORDER_ITEMS : requests
+  PRODUCTS ||--o{ ORDER_ITEMS : specifies
+  WAREHOUSES ||--o{ INVENTORY_MOVEMENTS : records
+  PRODUCTS ||--o{ INVENTORY_MOVEMENTS : moves
+  AUTH_USERS o|--o{ AUDIT_EVENTS : acts
+```
+
 ```mermaid
 erDiagram
   AUTH_USERS ||--|| PROFILES : identifies
