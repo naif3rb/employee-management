@@ -8,8 +8,8 @@ import {
 import { Fragment, useSyncExternalStore, useState, type FormEvent, type ReactNode } from "react";
 import { clearDemoRole, setDemoRole } from "@/features/auth/access";
 import {
-  addEvent, approveRequest, closeOrder, employee, formatDate, initialData, migrateDemoCustomers, orderStates, organizationTypes,
-  taskActions, taskSteps, type Data, type Order,
+  addEvent, approveRequest, receiveIssue, closeOrder, employee, formatDate, initialData, migrateDemoCustomers, orderStates, organizationTypes,
+  taskActions, taskSteps, projectKey, projectTotals, type Data, type Order,
 } from "./model";
 
 const groups = [
@@ -22,7 +22,7 @@ const groups = [
   ] },
   { label: "إدارة الموارد", items: [
     { id: "customers", label: "الجهات العميلة", icon: BriefcaseBusiness },
-    { id: "people", label: "الموظفون", icon: Users },
+    { id: "people", label: "العمال", icon: Users },
     { id: "warehouses", label: "المستودعات", icon: Warehouse },
     { id: "inventory", label: "المخزون والعهد", icon: Boxes },
     { id: "requests", label: "الطلبات الإدارية", icon: Archive },
@@ -59,7 +59,7 @@ function subscribe(listener: () => void) {
 
 type Modal = "order" | "customer" | "person" | "warehouse" | "product" | "project" | "request" | "finish";
 const modalTitles: Record<Modal, string> = {
-  order: "طلب جديد", customer: "إضافة جهة عميلة", person: "إضافة موظف", warehouse: "إضافة مستودع",
+  order: "طلب جديد", customer: "إضافة جهة عميلة", person: "إضافة عامل", warehouse: "إضافة مستودع",
   product: "إضافة منتج", project: "إضافة مشروع", request: "إرسال طلب", finish: "توثيق الإنجاز",
 };
 const createActions: Record<string, Modal> = {
@@ -80,17 +80,18 @@ function Table({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
   </div>;
 }
 
-export default function Workspace({ initialManager }: { initialManager: boolean }) {
+export default function Workspace({ initialOwner }: { initialOwner: boolean }) {
   const data = useSyncExternalStore(subscribe, snapshot, () => initialData);
   const [section, setSection] = useState("home");
-  const manager = initialManager;
+  const owner = initialOwner;
   const [drawer, setDrawer] = useState(false);
   const [query, setQuery] = useState("");
+  const [orderCustomer, setOrderCustomer] = useState("");
   const [filter, setFilter] = useState("");
   const [modal, setModal] = useState<Modal | null>(null);
   const [selected, setSelected] = useState<Order>();
   const [message, setMessage] = useState("");
-  const visibleOrders = manager ? data.orders : data.orders.filter((order) => order.employee === employee);
+  const visibleOrders = owner ? data.orders : data.orders.filter((order) => order.employee === employee);
   const filtered = visibleOrders.filter((order) => (!filter || order.state === filter) &&
     [order.customer, order.id, order.service, order.employee].some((entry) => entry.includes(query.trim())));
   const title = groups.flatMap((group) => group.items).find((item) => item.id === section)?.label;
@@ -164,9 +165,14 @@ export default function Workspace({ initialManager }: { initialManager: boolean 
           const number = String(Math.max(1048, ...current.orders.map((item) => Number(item.id))) + 1);
           const date = read("date");
           const assignee = read("employee");
-          if (Boolean(assignee) !== Boolean(date)) throw new Error("أدخل الموعد والموظف معًا للجدولة.");
+          const projectId = read("projectId");
+          const doors = Number(read("doors"));
+          const locks = Number(read("locks"));
+          if (![doors, locks].every((n) => Number.isSafeInteger(n) && n > 0) || !read("model")) throw new Error("تحقق من عدد الأبواب والأقفال والموديل.");
+          if (projectId && !current.projects.some((p, i) => projectKey(p, i) === projectId && p.customer === read("customer"))) throw new Error("اختر مشروعًا تابعًا للجهة.");
           return addEvent({ ...current, orders: [{
             id: number, customer: read("customer"), service: read("service"), employee: assignee, date,
+            projectId, doors, locks, model: read("model"),
             state: date && assignee ? "مجدول" : "جديد", task: "مكلّفة",
           }, ...current.orders] }, "تم إنشاء الطلب #" + number);
         }
@@ -177,7 +183,7 @@ export default function Workspace({ initialManager }: { initialManager: boolean 
           return { ...current, customers: [...current.customers, { name, type, contact: read("contact"), phone: read("phone"), address: read("address") }] };
         }
         case "person":
-          if (current.people.some((item) => item.name === name)) throw new Error("اسم الموظف مسجل مسبقًا.");
+          if (current.people.some((item) => item.name === name)) throw new Error("اسم العامل مسجل مسبقًا.");
           return { ...current, people: [...current.people, { name, role: read("role"), status: "متاح" }] };
         case "warehouse":
           if (current.warehouses.includes(name)) throw new Error("اسم المستودع مسجل مسبقًا.");
@@ -186,7 +192,8 @@ export default function Workspace({ initialManager }: { initialManager: boolean 
           if (current.products.some((item) => item.name === name)) throw new Error("اسم المنتج مسجل مسبقًا.");
           return { ...current, products: [...current.products, { name, source: read("source"), available: Number(read("quantity")), reserved: 0, custody: 0, damaged: 0 }] };
         case "project":
-          return { ...current, projects: [...current.projects, { name, customer: read("customer"), progress: Number(read("quantity")) }] };
+          if (current.projects.some((project) => project.name === name && project.customer === read("customer"))) throw new Error("اسم المشروع مسجل لهذه الجهة.");
+          return { ...current, projects: [...current.projects, { id, name, customer: read("customer") }] };
         case "request": {
           const type = read("type");
           const needsProduct = ["صرف", "إرجاع", "تالف", "مفقود"].includes(type);
@@ -202,7 +209,7 @@ export default function Workspace({ initialManager }: { initialManager: boolean 
           if (!product || product.custody < Number(read("quantity"))) throw new Error("الكمية المركبة تتجاوز العهدة.");
           return addEvent({ ...current, orders: current.orders.map((item) => item.id === selected?.id && item.task === "قيد التنفيذ" ? {
             ...item, task: "مكتملة", state: "بانتظار المراجعة", product: product.name,
-            quantity: Number(read("quantity")), serial: read("serial"), note: read("note"), photos,
+            quantity: Number(read("quantity")), completedDoors: selected?.doors ? Number(read("completedDoors")) : undefined, serial: read("serial"), note: read("note"), photos,
           } : item) }, "رفع إنجاز الطلب #" + selected?.id + " للمراجعة");
         }
         default: return current;
@@ -212,7 +219,7 @@ export default function Workspace({ initialManager }: { initialManager: boolean 
   }
 
   function download() {
-    const rows = [["الطلب", "الجهة العميلة", "الخدمة", "الموظف", "الموعد", "الحالة"], ...visibleOrders.map((item) => [item.id, item.customer, item.service, item.employee, item.date, item.state])];
+    const rows = [["الطلب", "الجهة العميلة", "الخدمة", "العامل", "الموعد", "الحالة"], ...visibleOrders.map((item) => [item.id, item.customer, item.service, item.employee, item.date, item.state])];
     const csv = rows.map((row) => row.map((part) => '"' + part.replace(/^[=+@\-\t\r\n]/, "'$&").replaceAll('"', '""') + '"').join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a"); link.href = url; link.download = "operations.csv"; link.click();
@@ -220,13 +227,13 @@ export default function Workspace({ initialManager }: { initialManager: boolean 
   }
 
   const totals = [
-    { title: manager ? "إجمالي الطلبات" : "مهامي", value: visibleOrders.length, sub: manager ? "الطلبات المسجلة" : "ضمن تكليفاتي", icon: ClipboardList, color: "indigo" },
+    { title: owner ? "إجمالي الطلبات" : "مهامي", value: visibleOrders.length, sub: owner ? "الطلبات المسجلة" : "ضمن تكليفاتي", icon: ClipboardList, color: "indigo" },
     { title: "قيد التنفيذ", value: working, sub: "أعمال ميدانية جارية", icon: Truck, color: "blue" },
     { title: "بانتظار المراجعة", value: waiting, sub: "جاهزة لمراجعة الإنجاز", icon: Clock3, color: "amber" },
     { title: "طلبات مغلقة", value: approved, sub: "تم اعتماد الإنجاز", icon: Check, color: "green" },
   ];
   function orderTable(items: Order[]) {
-    return <Table head={["رقم الطلب", "الجهة والخدمة", "الموظف", "الموعد", "الحالة", "الإجراء"]} rows={items.map((order) => [
+    return <Table head={["رقم الطلب", "الجهة والخدمة", "العامل", "الموعد", "الحالة", "الإجراء"]} rows={items.map((order) => [
       <span key="id" className="ref" dir="ltr">#{order.id}</span>,
       <Fragment key="customer"><strong>{order.customer}</strong><small>{order.service}</small></Fragment>,
       order.employee || "غير مسند", formatDate(order.date), <Badge key="state" value={order.state} />,
@@ -239,8 +246,8 @@ export default function Workspace({ initialManager }: { initialManager: boolean 
       <p>{title}</p><strong>{value.toLocaleString("ar-SA")}</strong><small>{sub}</small>
     </article>)}</div>
     <div className="overview-grid">
-      <section className="panel"><div className="panel-heading"><div><h2>{manager ? "أحدث الطلبات" : "أحدث التكليفات"}</h2><p>حالة الأعمال ومواعيد التنفيذ</p></div>
-        <button className="text-btn" onClick={() => navigate(manager ? "orders" : "tasks")}>عرض الكل <ChevronLeft size={16} /></button></div>
+      <section className="panel"><div className="panel-heading"><div><h2>{owner ? "أحدث الطلبات" : "أحدث التكليفات"}</h2><p>حالة الأعمال ومواعيد التنفيذ</p></div>
+        <button className="text-btn" onClick={() => navigate(owner ? "orders" : "tasks")}>عرض الكل <ChevronLeft size={16} /></button></div>
         {orderTable(filtered.slice(0, 5))}
       </section>
       <section className="panel"><div className="panel-heading"><div><h2>سير العمليات</h2><p>توزيع الطلبات حسب الحالة</p></div><Activity size={19} /></div>
@@ -261,16 +268,22 @@ export default function Workspace({ initialManager }: { initialManager: boolean 
           <h2>{item.service}</h2><p>{item.customer} · {item.employee}</p><p><CalendarDays size={16} /> {formatDate(item.date)}</p>
           <button className="text-btn" onClick={() => setSelected(item)}>عرض المهمة <ChevronLeft size={16} /></button></article>)}</div>;
       case "customers": return <section className="panel"><Table head={["اسم الجهة", "نوع الجهة", "مسؤول التواصل", "هاتف العمل", "العنوان"]} rows={data.customers.map((item) => [item.name, item.type ?? "غير محدد", item.contact || "—", item.phone || "—", item.address])} /></section>;
-      case "people": return <section className="panel"><Table head={["الموظف", "الدور التشغيلي", "الحالة"]} rows={data.people.map((item) => [item.name, item.role, <Badge key="availability" value={data.orders.some((order) => order.employee === item.name && order.state === "قيد التنفيذ") ? "في مهمة" : "متاح"} />])} /></section>;
-      case "projects": return <div className="cards">{data.projects.map((item, index) => <article key={item.name + index} className="panel work-card"><BriefcaseBusiness size={24} /><h2>{item.name}</h2><p>{item.customer}</p><progress className="progress" aria-label="نسبة الإنجاز" value={item.progress} max={100} /><strong>{item.progress}%</strong></article>)}</div>;
+      case "people": return <section className="panel"><Table head={["العامل", "الدور التشغيلي", "الحالة"]} rows={data.people.map((item) => [item.name, item.role, <Badge key="availability" value={data.orders.some((order) => order.employee === item.name && order.state === "قيد التنفيذ") ? "في مهمة" : "متاح"} />])} /></section>;
+      case "projects": return <div className="cards">{data.projects.map((item, index) => {
+        const totals = projectTotals(data.orders, projectKey(item, index));
+        return <article key={projectKey(item, index)} className="panel work-card"><BriefcaseBusiness size={24} /><h2>{item.name}</h2><p>{item.customer}</p>
+          <p>{totals.count} طلب · {totals.completed} من {totals.required} باب معتمد</p>
+          {totals.required > 0 && <><progress className="progress" aria-label="نسبة الإنجاز" value={totals.percent} max={100} /><strong>{totals.percent}%</strong></>}
+        </article>;
+      })}</div>;
       case "warehouses": return <div className="cards">{data.warehouses.map((item) => <article key={item} className="panel work-card"><Warehouse size={24} /><h2>{item}</h2><p>{data.products.filter((product) => product.source === item).length} أصناف مسجلة</p><button className="text-btn" onClick={() => navigate("inventory")}>عرض المخزون <ChevronLeft size={16} /></button></article>)}</div>;
-      case "inventory": return <div className="stack"><section className="panel"><div className="panel-heading"><h2>{manager ? "أرصدة المنتجات" : "عهدتي"}</h2>{!manager && <button className="primary" onClick={() => setModal("request")}><Plus size={17}/> طلب حركة</button>}</div>
-        <Table head={manager ? ["المنتج", "المستودع المصدر", "متاح", "محجوز", "عهدة سليمة", "تالف"] : ["المنتج", "المستودع المصدر", "عهدة سليمة", "تالف"]} rows={data.products.map((item) => [item.name, item.source, ...(manager ? [item.available - item.reserved, item.reserved] : []), item.custody, item.damaged])} /></section>
+      case "inventory": return <div className="stack"><section className="panel"><div className="panel-heading"><h2>{owner ? "أرصدة المنتجات" : "عهدتي"}</h2>{!owner && <button className="primary" onClick={() => setModal("request")}><Plus size={17}/> طلب حركة</button>}</div>
+        <Table head={owner ? ["المنتج", "المستودع المصدر", "متاح", "محجوز", "عهدة سليمة", "تالف"] : ["المنتج", "المستودع المصدر", "عهدة سليمة", "تالف"]} rows={data.products.map((item) => [item.name, item.source, ...(owner ? [item.available - item.reserved, item.reserved] : []), item.custody, item.damaged])} /></section>
         <section className="panel"><div className="panel-heading"><h2>سجل الحركات</h2></div><Table head={["الحركة", "المنتج", "الكمية", "التاريخ"]} rows={data.movements.map((item) => [item.type, item.product, item.quantity, formatDate(item.date)])} /></section></div>;
-      case "requests": return <section className="panel"><div className="panel-heading"><h2>طلبات المخزون والإجازات والاستئذان</h2>{!manager && <button className="primary" onClick={() => setModal("request")}><Plus size={17} /> طلب جديد</button>}</div><Table head={["النوع", "المنتج", "الكمية", "الحالة", "الإجراء"]} rows={data.requests.map((item) => [item.type, item.product || "—", item.quantity || "—", <Badge key="approval" value={item.accepted ? "معتمد" : "قيد المراجعة"} />, manager && !item.accepted ? <button key="approve" className="text-btn" onClick={() => mutate((current) => approveRequest(current, item.id), "تم اعتماد الطلب.")}>اعتماد</button> : "—"])} /></section>;
-      case "tracking": return <section className="panel work-card"><MapPin size={28}/><h2>آخر موقع عمل مسجل</h2><p>{employee}</p>{data.location ? <><p>{formatDate(data.location.date)} · دقة {Math.round(data.location.accuracy)} متر</p><p dir="ltr">{data.location.lat.toFixed(5)}, {data.location.lon.toFixed(5)}</p></> : <p>لم تسجل نقطة عمل بعد.</p>}{!manager && <button className="primary" onClick={track}><MapPin size={17}/> تسجيل الموقع الآن</button>}</section>;
+      case "requests": return <section className="panel"><div className="panel-heading"><h2>طلبات المخزون والإجازات والاستئذان</h2>{!owner && <button className="primary" onClick={() => setModal("request")}><Plus size={17} /> طلب جديد</button>}</div><Table head={["النوع", "المنتج", "الكمية", "الحالة", "الإجراء"]} rows={data.requests.map((item) => [item.type, item.product || "—", item.quantity || "—", <Badge key="approval" value={item.awaitingReceipt ? "بانتظار الاستلام" : item.accepted ? "معتمد" : "قيد المراجعة"} />, owner && !item.accepted ? <button key="approve" className="text-btn" onClick={() => mutate((current) => approveRequest(current, item.id), "تم اعتماد الطلب.")}>اعتماد</button> : !owner && item.awaitingReceipt ? <button key="receive" className="text-btn" onClick={() => mutate((current) => receiveIssue(current, item.id), "تم تحديث العهدة.")}>تأكيد الاستلام</button> : "—"])} /></section>;
+      case "tracking": return <section className="panel work-card"><MapPin size={28}/><h2>آخر موقع عمل مسجل</h2><p>{employee}</p>{data.location ? <><p>{formatDate(data.location.date)} · دقة {Math.round(data.location.accuracy)} متر</p><p dir="ltr">{data.location.lat.toFixed(5)}, {data.location.lon.toFixed(5)}</p></> : <p>لم تسجل نقطة عمل بعد.</p>}{!owner && <button className="primary" onClick={track}><MapPin size={17}/> تسجيل الموقع الآن</button>}</section>;
       case "attendance": return <section className="panel work-card"><Clock3 size={28}/><h2>دوام {employee}</h2><p>{data.attendance.in ? "الحضور: " + new Date(data.attendance.in).toLocaleTimeString("ar-SA", { timeZone: "Asia/Riyadh" }) : "لم يسجل الحضور."}</p><p>{data.attendance.out ? "الانصراف: " + new Date(data.attendance.out).toLocaleTimeString("ar-SA", { timeZone: "Asia/Riyadh" }) : "لم يسجل الانصراف."}</p>
-        {!manager && <button className="primary" onClick={() => mutate((current) => ({ ...current, attendance: current.attendance.in && !current.attendance.out ? { ...current.attendance, out: new Date().toISOString() } : { in: new Date().toISOString() } }), "تم تسجيل الدوام.")}>{data.attendance.in && !data.attendance.out ? "تسجيل الانصراف" : "تسجيل الحضور"}</button>}</section>;
+        {!owner && <button className="primary" onClick={() => mutate((current) => ({ ...current, attendance: current.attendance.in && !current.attendance.out ? { ...current.attendance, out: new Date().toISOString() } : { in: new Date().toISOString() } }), "تم تسجيل الدوام.")}>{data.attendance.in && !data.attendance.out ? "تسجيل الانصراف" : "تسجيل الحضور"}</button>}</section>;
       case "reports": return <><div className="panel panel-heading"><div><h2>تقرير العمليات</h2><p>تصدير سجل الطلبات إلى CSV</p></div><button className="primary" onClick={download}><Download size={18}/> تصدير التقرير</button></div>{summary()}</>;
       case "events": return <section className="panel"><div className="panel-heading"><h2>آخر التحديثات</h2></div><Table head={["التحديث", "التاريخ"]} rows={data.events.map((item) => [item.text, formatDate(item.date)])} /></section>;
     }
@@ -286,11 +299,11 @@ export default function Workspace({ initialManager }: { initialManager: boolean 
       <div className="brand"><div className="brand-icon"><Boxes size={26}/></div><div><strong>ميدان</strong><small>إدارة العمليات الميدانية</small></div></div>
       <div className="workspace-tag"><div className="workspace-avatar"><Warehouse size={19} /></div><div><strong>مساحة العمليات</strong><small>بيانات تجريبية</small></div></div>
       <nav aria-label="التنقل الرئيسي">{groups.map((group) => {
-        const items = group.items.filter((item) => manager || fieldTabs.includes(item.id));
+        const items = group.items.filter((item) => owner || fieldTabs.includes(item.id));
         return items.length > 0 && <div className="nav-group" key={group.label}><p>{group.label}</p>{items.map(({ id, label, icon: Icon }) =>
           <button key={id} aria-current={section === id ? "page" : undefined} onClick={() => navigate(id)}><Icon size={18}/>{label}</button>)}</div>;
       })}</nav>
-      <button className="profile" onClick={() => { setDemoRole(manager ? "employee" : "manager"); navigate("home"); }} title="تبديل الدور التجريبي"><span>{manager ? "إ" : "م"}</span><div><strong>{manager ? "حساب الإدارة" : employee}</strong><small>{manager ? "التحويل إلى واجهة الموظف" : "التحويل إلى واجهة الإدارة"}</small></div><ChevronDown size={16}/></button>
+      <button className="profile" onClick={() => { setDemoRole(owner ? "employee" : "owner"); navigate("home"); }} title="تبديل الدور التجريبي"><span>{owner ? "إ" : "م"}</span><div><strong>{owner ? "حساب المالك" : employee}</strong><small>{owner ? "التحويل إلى واجهة العامل" : "التحويل إلى واجهة المالك"}</small></div><ChevronDown size={16}/></button>
       <button className="sidebar-logout" onClick={clearDemoRole}><LogOut size={17} /> تسجيل الخروج</button>
     </aside>
     <div className="main-shell">
@@ -305,24 +318,31 @@ export default function Workspace({ initialManager }: { initialManager: boolean 
         </div>
       </header>
       <main className="content">
-        <div className="page-heading"><div><p className="kicker">{manager ? "لوحة الإدارة" : "لوحة الموظف"}</p><h1>{section === "home" ? manager ? "نظرة عامة على العمليات" : "عملي الميداني" : title}</h1><p>{section === "home" ? "تابع الطلبات والمهام الميدانية من مكان واحد." : "مساحة العمل التجريبية"}</p></div>
-          {manager && (section === "home" || createActions[section]) && <button className="primary" onClick={() => setModal(section === "home" ? "order" : createActions[section])}><Plus size={20}/>{modalTitles[section === "home" ? "order" : createActions[section]]}</button>}
+        <div className="page-heading"><div><p className="kicker">{owner ? "لوحة المالك" : "لوحة العامل"}</p><h1>{section === "home" ? owner ? "نظرة عامة على العمليات" : "عملي الميداني" : title}</h1><p>{section === "home" ? "تابع الطلبات والمهام الميدانية من مكان واحد." : "مساحة العمل التجريبية"}</p></div>
+          {owner && (section === "home" || createActions[section]) && <button className="primary" onClick={() => setModal(section === "home" ? "order" : createActions[section])}><Plus size={20}/>{modalTitles[section === "home" ? "order" : createActions[section]]}</button>}
         </div>
         {content()}
       </main>
     </div>
-    {!manager && <nav className="mobile-tabs" aria-label="اختصارات الموظف">{[{ id: "home", label: "الرئيسية", Icon: LayoutGrid }, { id: "tasks", label: "مهامي", Icon: HardHat }, { id: "inventory", label: "العهدة", Icon: Package }, { id: "events", label: "الإشعارات", Icon: Bell }].map(({ id, label, Icon }) => <button key={id} onClick={() => navigate(id)} aria-current={section === id ? "page" : undefined}><Icon size={19}/>{label}</button>)}</nav>}
+    {!owner && <nav className="mobile-tabs" aria-label="اختصارات العامل">{[{ id: "home", label: "الرئيسية", Icon: LayoutGrid }, { id: "tasks", label: "مهامي", Icon: HardHat }, { id: "inventory", label: "العهدة", Icon: Package }, { id: "events", label: "الإشعارات", Icon: Bell }].map(({ id, label, Icon }) => <button key={id} onClick={() => navigate(id)} aria-current={section === id ? "page" : undefined}><Icon size={19}/>{label}</button>)}</nav>}
     {message && <div className="toast" role="status">{message}<button aria-label="إغلاق الرسالة" onClick={() => setMessage("")}><X size={17}/></button></div>}
     {(modal || selected) && <div className="overlay" onClick={() => {setModal(null);setSelected(undefined);}}><section className="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" onClick={(event) => event.stopPropagation()}>
       <div className="spread"><h2 id="dialog-title">{modal ? modalTitles[modal] : "الطلب #" + selected?.id}</h2><button className="icon-button" aria-label="إغلاق" onClick={() => {setModal(null);setSelected(undefined);}}><X size={21}/></button></div>
       {modal ? <form onSubmit={submit}>
         {["customer", "person", "warehouse", "product", "project"].includes(modal) && <label>{modal === "customer" ? "اسم الشركة أو الجهة" : "الاسم"}<input name="name" required maxLength={100}/></label>}
-        {(modal === "order" || modal === "project") && options("الجهة العميلة", "customer", data.customers.map((item) => item.name))}
-        {modal === "order" && <><label>الخدمة<input name="service" required maxLength={100}/></label>{options("الموظف", "employee", data.people.map((item) => item.name), false)}<label>الموعد<input name="date" type="date"/></label></>}
+        {modal === "project" && options("الجهة العميلة", "customer", data.customers.map((item) => item.name))}
+        {modal === "order" && <>
+          <label>الجهة العميلة<select name="customer" value={orderCustomer} required onChange={(event) => setOrderCustomer(event.target.value)}><option value="">اختر الجهة</option>{data.customers.map((c) => <option key={c.name}>{c.name}</option>)}</select></label>
+          <label>المشروع (اختياري)<select name="projectId" key={orderCustomer}><option value="">طلب مستقل</option>{data.projects.map((p, i) => p.customer === orderCustomer && <option key={projectKey(p,i)} value={projectKey(p,i)}>{p.name}</option>)}</select></label>
+          <label>عدد الأبواب<input type="number" min="1" name="doors" required /></label>
+          <label>عدد الأقفال المطلوبة<input type="number" min="1" name="locks" required /></label>
+          <label>نوع وموديل القفل<input name="model" required maxLength={100} /></label>
+        </>}
+        {modal === "order" && <><label>الخدمة<input name="service" required maxLength={100}/></label>{options("العامل", "employee", data.people.map((item) => item.name), false)}<label>الموعد<input name="date" type="date"/></label></>}
         {modal === "customer" && <>{options("نوع الجهة", "organizationType", organizationTypes)}<label>مسؤول التواصل (اختياري)<input name="contact" maxLength={100}/></label><label>هاتف العمل<input type="tel" name="phone" maxLength={24}/></label><label>عنوان الجهة<input name="address" required maxLength={150}/></label></>}
         {modal === "person" && <label>المسمى الوظيفي<input name="role" required maxLength={80}/></label>}
         {modal === "product" && <>{options("المستودع", "source", data.warehouses)}<label>رصيد افتتاحي<input type="number" min="0" name="quantity" required/></label></>}
-        {modal === "project" && <label>نسبة الإنجاز<input type="number" min="0" max="100" defaultValue="0" name="quantity" required/></label>}
+        {modal === "finish" && selected?.doors && <label>عدد الأبواب المكتملة<input name="completedDoors" type="number" min="1" max={selected.doors} required /></label>}
         {modal === "request" && <>{options("نوع الطلب", "type", ["صرف", "إرجاع", "تالف", "مفقود", "إجازة", "استئذان"])}{options("المنتج لطلبات المخزون", "product", data.products.map((item) => item.name), false)}<label>كمية طلب المخزون<input type="number" min="1" name="quantity"/></label></>}
         {modal === "finish" && <>{options("المنتج", "product", data.products.map((item) => item.name))}<label>الكمية المركبة<input name="quantity" type="number" min="1" required/></label><label>الرقم التسلسلي<input name="serial" maxLength={80}/></label><label>صورة قبل التركيب<input name="before" type="file" accept="image/png,image/jpeg,image/webp" capture="environment"/></label><label>صورة بعد التركيب<input name="after" type="file" accept="image/png,image/jpeg,image/webp" capture="environment"/></label><label>ملاحظات الإنجاز<textarea name="note" maxLength={600}/></label></>}
         <button className="primary" type="submit"><Check size={18}/> حفظ</button>
@@ -331,14 +351,24 @@ export default function Workspace({ initialManager }: { initialManager: boolean 
         if (!order) return null;
         return <div className="detail"><Badge value={order.state}/><h3>{order.service}</h3><p>{order.customer} · {data.customers.find((item) => item.name === order.customer)?.address}</p>
           <p>{order.employee || "غير مسند"} · {formatDate(order.date)}</p><p>حالة المهمة: {order.task}</p>
+          {order.projectId && <p>المشروع: {data.projects.find((p,i) => projectKey(p,i) === order.projectId)?.name}</p>}
+          {order.doors && <p>الأبواب: {order.doors} · الأقفال المطلوبة: {order.locks} · الموديل: {order.model}</p>}
+          {order.completedDoors && <p>الأبواب المنجزة: {order.completedDoors}</p>}
+          {order.reviewNote && <p>ملاحظة المالك: {order.reviewNote}</p>}
+          {owner && order.state === "بانتظار المراجعة" && <form onSubmit={(event) => {
+            event.preventDefault();
+            const reason = String(new FormData(event.currentTarget).get("reason") ?? "").trim();
+            if (!reason) { setMessage("أدخل سبب الإعادة."); return; }
+            mutate((current) => addEvent({ ...current, orders: current.orders.map((item) => item.id === order.id && item.state === "بانتظار المراجعة" ? { ...item, reviewNote: reason, task: "قيد التنفيذ", state: "قيد التنفيذ" } : item) }, "أعاد المالك الطلب #" + order.id + " للتعديل"), "أعيدت المهمة للعامل.");
+          }}><label>سبب الإعادة<input name="reason" maxLength={400} required /></label><button className="text-btn">إعادة للعامل للتعديل</button></form>}
           {order.product && <p>{order.product} × {order.quantity}{order.serial ? " · " + order.serial : ""}</p>}{order.note && <p>{order.note}</p>}
           {order.photos?.map((photo, index) => <a key={index} href={photo} download={"installation-" + (index + 1)}>تنزيل صورة التركيب {index + 1}</a>)}
-          {manager && order.state === "جديد" && <form onSubmit={(event) => {
+          {owner && order.state === "جديد" && <form onSubmit={(event) => {
             event.preventDefault(); const values = new FormData(event.currentTarget);
             mutate((current) => addEvent({ ...current, orders: current.orders.map((item) => item.id === order.id && item.state === "جديد" ? { ...item, state: "مجدول", employee: String(values.get("employee")), date: String(values.get("date")) } : item) }, "تمت جدولة الطلب #" + order.id), "تمت جدولة الطلب.");
-          }}>{options("الموظف", "employee", data.people.map((item) => item.name))}<label>الموعد<input type="date" name="date" required/></label><button className="primary">جدولة الطلب</button></form>}
-          {manager && order.state === "بانتظار المراجعة" && <button className="primary" onClick={() => mutate((current) => closeOrder(current, order.id), "تم إغلاق الطلب وتسوية العهدة.")}><Check size={18}/> اعتماد وإغلاق</button>}
-          {!manager && order.task !== "مكتملة" && <button className="primary" onClick={() => advance(order)}>{taskActions[taskSteps.indexOf(order.task)]}</button>}
+          }}>{options("العامل", "employee", data.people.map((item) => item.name))}<label>الموعد<input type="date" name="date" required/></label><button className="primary">جدولة الطلب</button></form>}
+          {owner && order.state === "بانتظار المراجعة" && <button className="primary" onClick={() => mutate((current) => closeOrder(current, order.id), "تم إغلاق الطلب وتسوية العهدة.")}><Check size={18}/> اعتماد وإغلاق</button>}
+          {!owner && order.task !== "مكتملة" && <button className="primary" onClick={() => advance(order)}>{taskActions[taskSteps.indexOf(order.task)]}</button>}
         </div>;
       })()}
     </section></div>}

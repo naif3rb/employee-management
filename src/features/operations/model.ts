@@ -2,6 +2,7 @@ export const orderStates = ["جديد", "مجدول", "قيد التنفيذ", "
 export type OrderState = typeof orderStates[number];
 export type TaskState = "مكلّفة" | "مقبولة" | "في الطريق" | "وصل" | "قيد التنفيذ" | "مكتملة";
 export type Order = {
+  projectId?: string; doors?: number; locks?: number; model?: string; completedDoors?: number; reviewNote?: string;
   id: string; customer: string; service: string; employee: string; date: string;
   state: OrderState; task: TaskState; product?: string; quantity?: number;
   serial?: string; note?: string; photos?: string[];
@@ -10,10 +11,10 @@ export type Person = { name: string; role: string; status: string };
 export const organizationTypes = ["شركة", "مؤسسة", "جهة حكومية", "جهة أخرى"] as const;
 export type OrganizationType = typeof organizationTypes[number];
 export type Customer = { name: string; phone: string; address: string; type?: OrganizationType; contact?: string };
-export type Project = { name: string; customer: string; progress: number };
+export type Project = { id?: string; name: string; customer: string; progress?: number };
 export type Product = { name: string; source: string; available: number; reserved: number; custody: number; damaged: number };
 export type Movement = { id: string; type: string; product: string; quantity: number; date: string };
-export type Request = { id: string; type: string; product: string; quantity: number; accepted: boolean };
+export type Request = { id: string; type: string; product: string; quantity: number; accepted: boolean; awaitingReceipt?: boolean };
 export type Event = { text: string; date: string };
 export type Data = {
   orders: Order[]; people: Person[]; customers: Customer[]; projects: Project[];
@@ -86,6 +87,16 @@ export function migrateDemoCustomers(data: Data): Data {
 }
 
 export const taskSteps: TaskState[] = ["مكلّفة", "مقبولة", "في الطريق", "وصل", "قيد التنفيذ", "مكتملة"];
+export function projectKey(project: Project, index: number) {
+  return project.id ?? "legacy-project-" + index;
+}
+
+export function projectTotals(orders: Order[], projectId: string) {
+  const linked = orders.filter((order) => order.projectId === projectId);
+  const required = linked.reduce((sum, order) => sum + (order.doors ?? 0), 0);
+  const completed = linked.reduce((sum, order) => sum + (order.state === "مغلق" ? order.completedDoors ?? 0 : 0), 0);
+  return { count: linked.length, required, completed, percent: required ? Math.round(100 * completed / required) : 0 };
+}
 export const taskActions = ["قبول المهمة", "بدء التوجه", "تسجيل الوصول", "بدء التركيب", "توثيق الإنجاز"];
 export const formatDate = (value: string) => value
   ? new Intl.DateTimeFormat("ar-SA", { calendar: "gregory", timeZone: "Asia/Riyadh", month: "short", day: "numeric" }).format(new Date(value))
@@ -106,19 +117,42 @@ export function approveRequest(data: Data, id: string): Data {
       throw new Error("الكمية المتاحة لا تكفي لإتمام العملية.");
     }
   }
+  if (isIssue) {
+    if (!product || !Number.isSafeInteger(request.quantity) || request.quantity < 1) throw new Error("بيانات طلب الصرف غير صالحة.");
+    return addEvent({
+      ...data,
+      products: data.products.map((item) => item === product ? { ...item, reserved: item.reserved + request.quantity } : item),
+      requests: data.requests.map((item) => item.id === id ? { ...item, accepted: true, awaitingReceipt: true } : item),
+    }, "اعتمد المالك الصرف وحجز الكمية للعامل");
+  }
   const products = data.products.map((item) => item.name === product?.name ? {
     ...item,
-    available: item.available + (isIssue ? -request.quantity : isReturn ? request.quantity : 0),
-    custody: item.custody + (isIssue ? request.quantity : -request.quantity),
+    available: item.available + (isReturn ? request.quantity : 0),
+    custody: item.custody - request.quantity,
     damaged: item.damaged + (request.type === "تالف" ? request.quantity : 0),
   } : item);
   const movements = product ? [{ id, type: request.type, product: product.name, quantity: request.quantity, date: new Date().toISOString() }, ...data.movements] : data.movements;
   return addEvent({ ...data, products, movements, requests: data.requests.map((item) => item.id === id ? { ...item, accepted: true } : item) }, "تم اعتماد طلب " + request.type);
 }
 
+export function receiveIssue(data: Data, id: string): Data {
+  const request = data.requests.find((item) => item.id === id && item.accepted && item.awaitingReceipt && item.type === "صرف");
+  if (!request) return data;
+  const product = data.products.find((item) => item.name === request.product);
+  if (!product || Math.min(product.reserved, product.available) < request.quantity) throw new Error("تعذر مطابقة الرصيد المحجوز.");
+  const quantity = request.quantity;
+  return addEvent({
+    ...data,
+    products: data.products.map((item) => item === product ? { ...item, reserved: item.reserved - quantity, available: item.available - quantity, custody: item.custody + quantity } : item),
+    requests: data.requests.map((item) => item.id === id ? { ...item, awaitingReceipt: false } : item),
+    movements: [{ id, type: "صرف", quantity, product: product.name, date: new Date().toISOString() }, ...data.movements],
+  }, "أكد العامل استلام " + product.name);
+}
+
 export function closeOrder(data: Data, id: string): Data {
   const order = data.orders.find((item) => item.id === id);
   if (!order || order.state !== "بانتظار المراجعة") return data;
+  if (order.doors && order.completedDoors !== order.doors) throw new Error("عدد الأبواب المنجزة غير مكتمل. أعد المهمة للعامل مع توضيح المطلوب.");
   const quantity = order.quantity ?? 0;
   const product = data.products.find((item) => item.name === order.product);
   if (quantity && (!product || quantity > product.custody)) throw new Error("الكمية المركبة تتجاوز العهدة المتاحة.");

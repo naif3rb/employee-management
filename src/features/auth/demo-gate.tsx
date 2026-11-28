@@ -10,5 +10,5 @@ const getServerRole = () => undefined;
 export default function DemoGate() {
   const role = useSyncExternalStore(subscribeToDemoRole, getDemoRole, getServerRole);
   if (role === undefined) return <main className="account-loading" aria-busy="true">ميدان</main>;
-  return role ? <Workspace initialManager={role === "manager"} /> : <AccountScreen mode="login" />;
+  return role ? <Workspace initialOwner={role === "owner"} /> : <AccountScreen mode="login" />;
 }

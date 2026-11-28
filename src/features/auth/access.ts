@@ -1,4 +1,4 @@
-export type DemoRole = "manager" | "employee";
+export type DemoRole = "owner" | "employee";
 
 const sessionKey = "maydan-demo-role";
 const sessionEvent = "maydan-demo-session";
@@ -11,7 +11,8 @@ export function subscribeToDemoRole(listener: () => void) {
 export function getDemoRole(): DemoRole | null {
   try {
     const role = sessionStorage.getItem(sessionKey);
-    return role === "manager" || role === "employee" ? role : null;
+    if (role === "manager") return "owner";
+    return role === "owner" || role === "employee" ? role : null;
   } catch {
     return null;
   }

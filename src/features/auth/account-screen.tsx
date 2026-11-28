@@ -12,7 +12,7 @@ const copy = {
   login: { title: "تسجيل الدخول", detail: "أدخل بيانات حسابك للوصول إلى مساحة العمليات.", action: "تسجيل الدخول" },
   forgot: { title: "نسيت كلمة المرور؟", detail: "أدخل بريد حساب العمل لطلب رابط إعادة تعيين كلمة المرور.", action: "طلب رابط الاستعادة" },
   reset: { title: "إعادة تعيين كلمة المرور", detail: "اختر كلمة مرور جديدة لحسابك.", action: "حفظ كلمة المرور" },
-  activate: { title: "تفعيل الحساب", detail: "يبدأ تفعيل حساب العمل من رابط الدعوة الذي ترسله الإدارة.", action: "تفعيل الحساب" },
+  activate: { title: "تفعيل الحساب", detail: "يبدأ تفعيل حساب العمل من رابط الدعوة الذي يرسله المالك.", action: "تفعيل الحساب" },
   mfa: { title: "التحقق بخطوتين", detail: "أدخل الرمز المكون من ستة أرقام من تطبيق المصادقة.", action: "تحقق" },
 } satisfies Record<AccountMode, { title: string; detail: string; action: string }>;
 
@@ -97,8 +97,8 @@ export default function AccountScreen({ mode }: { mode: AccountMode }) {
               <div className="account-demo">
                 <p>الدخول التجريبي</p>
                 <div>
-                  <button type="button" onClick={() => enterDemo("manager")}><ShieldCheck size={18} /> تجربة الإدارة</button>
-                  <button type="button" onClick={() => enterDemo("employee")}><UserRound size={18} /> تجربة الموظف</button>
+                  <button type="button" onClick={() => enterDemo("owner")}><ShieldCheck size={18} /> تجربة المالك</button>
+                  <button type="button" onClick={() => enterDemo("employee")}><UserRound size={18} /> تجربة العامل</button>
                 </div>
               </div>
               <div className="account-activation">
