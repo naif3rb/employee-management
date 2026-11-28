@@ -27,7 +27,7 @@ export default function AccountScreen({ mode }: { mode: AccountMode }) {
   function enterDemo(role: DemoRole) {
     try {
       setDemoRole(role);
-      router.replace("/");
+      router.replace("/demo");
     } catch {
       setFeedback("تعذّر بدء المعاينة. فعّل تخزين الجلسة في المتصفح ثم أعد المحاولة.");
     }

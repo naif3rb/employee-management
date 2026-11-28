@@ -1,14 +1,14 @@
-const cacheName = "maydan-public-shell-v2";
+const cacheName = "maydan-public-shell-v3";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(cacheName).then(async (cache) => {
     await cache.add("/offline.html");
-    const page = await fetch("/");
+    const page = await fetch("/demo");
     if (!page.ok) throw new Error("Unavailable application shell");
     const html = await page.clone().text();
     const assets = [...new Set(html.match(/\/_next\/static\/[^"'\s<>]+\.(?:js|css)(?=["'\s<>])/g) ?? [])];
     await cache.addAll(assets);
-    await cache.put("/", page);
+    await cache.put("/demo", page);
   }));
 });
 
@@ -24,10 +24,10 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
 
-  if (request.mode === "navigate" && url.pathname === "/") {
+  if (request.mode === "navigate" && ["/", "/demo"].includes(url.pathname)) {
     event.respondWith(fetch(request).catch(async () => {
       const cache = await caches.open(cacheName);
-      return await cache.match("/") ?? await cache.match("/offline.html") ?? Response.error();
+      return (url.pathname === "/demo" ? await cache.match("/demo") : undefined) ?? await cache.match("/offline.html") ?? Response.error();
     }));
   } else if (url.pathname.startsWith("/_next/static/")) {
     event.respondWith(caches.match(request).then((cached) => cached ?? fetch(request)));

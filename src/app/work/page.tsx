@@ -15,16 +15,21 @@ export default async function SharedWorkPage({ searchParams }: { searchParams: P
   const { notice } = await searchParams;
   const feedback = notice && Object.hasOwn(notices, notice) ? notices[notice] : undefined;
   const client = await workClient();
-  if (!client) return <main className="content"><h1>مهام ميدان المشتركة</h1><p>{notices.setup}</p><Link href="/login">العودة إلى المعاينة</Link></main>;
+  if (!client) return <main className="content"><h1>مهام ميدان المشتركة</h1><p>{notices.setup}</p><Link href="/demo">فتح المعاينة التجريبية</Link></main>;
 
   const { data: { user } } = await client.auth.getUser();
-  if (!user) return <main className="content"><h1>دخول حساب العمل</h1>
+  if (!user) return <main className="account-layout">
+    <aside className="account-rail"><div className="account-brand"><strong>ميدان</strong></div></aside>
+    <section className="account-main"><div className="account-card"><h1>دخول حساب العمل</h1>
+    <p className="account-description">سجّل الدخول بحساب المؤسسة للوصول إلى المهام المشتركة.</p>
     {feedback && <p role="status">{feedback}</p>}
     <form className="account-form" action={signIn}>
       <label>البريد الإلكتروني<input type="email" name="email" autoComplete="username" required /></label>
       <label>كلمة المرور<input type="password" name="password" autoComplete="current-password" required /></label>
       <button className="primary">دخول</button>
     </form>
+    <Link className="account-link account-activation" href="/demo">فتح المعاينة التجريبية</Link>
+    </div></section>
   </main>;
 
   const { data: member, error: memberError } = await client.from("members").select("name,role").eq("id", user.id).maybeSingle();
