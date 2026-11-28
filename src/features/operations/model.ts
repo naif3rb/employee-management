@@ -1,0 +1,110 @@
+export const orderStates = ["جديد", "مجدول", "قيد التنفيذ", "بانتظار المراجعة", "مغلق"] as const;
+export type OrderState = typeof orderStates[number];
+export type TaskState = "مكلّفة" | "مقبولة" | "في الطريق" | "وصل" | "قيد التنفيذ" | "مكتملة";
+export type Order = {
+  id: string; customer: string; service: string; employee: string; date: string;
+  state: OrderState; task: TaskState; product?: string; quantity?: number;
+  serial?: string; note?: string; photos?: string[];
+};
+export type Person = { name: string; role: string; status: string };
+export type Customer = { name: string; phone: string; address: string };
+export type Project = { name: string; customer: string; progress: number };
+export type Product = { name: string; source: string; available: number; reserved: number; custody: number; damaged: number };
+export type Movement = { id: string; type: string; product: string; quantity: number; date: string };
+export type Request = { id: string; type: string; product: string; quantity: number; accepted: boolean };
+export type Event = { text: string; date: string };
+export type Data = {
+  orders: Order[]; people: Person[]; customers: Customer[]; projects: Project[];
+  products: Product[]; warehouses: string[]; movements: Movement[]; requests: Request[];
+  events: Event[]; attendance: { in?: string; out?: string }; location?: { lat: number; lon: number; accuracy: number; date: string };
+};
+export const employee = "محمد العتيبي";
+export const initialData: Data = {
+  orders: [
+    { id: "1048", customer: "أحمد الحربي", service: "تركيب قفل ذكي", employee, date: "2026-11-28", state: "قيد التنفيذ", task: "قيد التنفيذ" },
+    { id: "1047", customer: "شركة مدار", service: "تركيب نظام كاميرات", employee: "خالد المطيري", date: "2026-11-28", state: "بانتظار المراجعة", task: "مكتملة" },
+    { id: "1046", customer: "سارة القحطاني", service: "تركيب إنتركم", employee: "فهد الدوسري", date: "2026-11-29", state: "مجدول", task: "مكلّفة" },
+    { id: "1045", customer: "عبدالله الغامدي", service: "صيانة قفل ذكي", employee: "", date: "", state: "جديد", task: "مكلّفة" },
+    { id: "1044", customer: "مؤسسة أفق", service: "تركيب كاميرات مراقبة", employee, date: "2026-11-26", state: "مغلق", task: "مكتملة" },
+  ],
+  people: [
+    { name: employee, role: "فني تركيب", status: "في مهمة" },
+    { name: "خالد المطيري", role: "فني تركيب", status: "متاح" },
+    { name: "فهد الدوسري", role: "فني صيانة", status: "متاح" },
+  ],
+  customers: [
+    { name: "أحمد الحربي", phone: "", address: "الرياض، حي الياسمين" },
+    { name: "شركة مدار", phone: "", address: "الرياض، حي الملقا" },
+    { name: "سارة القحطاني", phone: "", address: "الرياض، حي النرجس" },
+    { name: "عبدالله الغامدي", phone: "", address: "الرياض، حي الندى" },
+    { name: "مؤسسة أفق", phone: "", address: "الرياض، حي الصحافة" },
+  ],
+  projects: [
+    { name: "تجهيز المقر الرئيسي", customer: "شركة مدار", progress: 60 },
+    { name: "أنظمة المراقبة للفروع", customer: "مؤسسة أفق", progress: 35 },
+  ],
+  products: [
+    { name: "قفل ذكي", source: "مستودع الرياض", available: 24, reserved: 6, custody: 5, damaged: 2 },
+    { name: "كاميرا مراقبة", source: "مستودع الرياض", available: 48, reserved: 8, custody: 4, damaged: 0 },
+    { name: "جهاز إنتركم", source: "مستودع الشمال", available: 12, reserved: 2, custody: 2, damaged: 0 },
+  ],
+  warehouses: ["مستودع الرياض", "مستودع الشمال"],
+  movements: [
+    { id: "sample1", type: "صرف", product: "قفل ذكي", quantity: 30, date: "2026-11-26T08:30:00+03:00" },
+    { id: "sample2", type: "تركيب", product: "قفل ذكي", quantity: 18, date: "2026-11-27T10:00:00+03:00" },
+    { id: "sample3", type: "إرجاع", product: "قفل ذكي", quantity: 5, date: "2026-11-27T13:00:00+03:00" },
+    { id: "sample4", type: "تالف", product: "قفل ذكي", quantity: 2, date: "2026-11-27T14:30:00+03:00" },
+  ],
+  requests: [], events: [
+    { text: "أرسل خالد المطيري طلب شركة مدار للمراجعة", date: "2026-11-28T10:42:00+03:00" },
+    { text: "بدأ محمد العتيبي تركيب القفل الذكي", date: "2026-11-28T10:15:00+03:00" },
+  ], attendance: {},
+};
+
+export const taskSteps: TaskState[] = ["مكلّفة", "مقبولة", "في الطريق", "وصل", "قيد التنفيذ", "مكتملة"];
+export const taskActions = ["قبول المهمة", "بدء التوجه", "تسجيل الوصول", "بدء التركيب", "توثيق الإنجاز"];
+export const formatDate = (value: string) => value
+  ? new Intl.DateTimeFormat("ar-SA", { calendar: "gregory", timeZone: "Asia/Riyadh", month: "short", day: "numeric" }).format(new Date(value))
+  : "غير مجدول";
+
+export function addEvent(data: Data, text: string): Data {
+  return { ...data, events: [{ text, date: new Date().toISOString() }, ...data.events] };
+}
+
+export function approveRequest(data: Data, id: string): Data {
+  const request = data.requests.find((item) => item.id === id && !item.accepted);
+  if (!request) return data;
+  const product = data.products.find((item) => item.name === request.product);
+  const isIssue = request.type === "صرف";
+  const isReturn = request.type === "إرجاع";
+  if (product) {
+    if ((isIssue ? product.available - product.reserved : product.custody) < request.quantity) {
+      throw new Error("الكمية المتاحة لا تكفي لإتمام العملية.");
+    }
+  }
+  const products = data.products.map((item) => item.name === product?.name ? {
+    ...item,
+    available: item.available + (isIssue ? -request.quantity : isReturn ? request.quantity : 0),
+    custody: item.custody + (isIssue ? request.quantity : -request.quantity),
+    damaged: item.damaged + (request.type === "تالف" ? request.quantity : 0),
+  } : item);
+  const movements = product ? [{ id, type: request.type, product: product.name, quantity: request.quantity, date: new Date().toISOString() }, ...data.movements] : data.movements;
+  return addEvent({ ...data, products, movements, requests: data.requests.map((item) => item.id === id ? { ...item, accepted: true } : item) }, "تم اعتماد طلب " + request.type);
+}
+
+export function closeOrder(data: Data, id: string): Data {
+  const order = data.orders.find((item) => item.id === id);
+  if (!order || order.state !== "بانتظار المراجعة") return data;
+  const quantity = order.quantity ?? 0;
+  const product = data.products.find((item) => item.name === order.product);
+  if (quantity && (!product || quantity > product.custody)) throw new Error("الكمية المركبة تتجاوز العهدة المتاحة.");
+  if (order.serial && data.orders.some((item) => item.id !== id && item.state === "مغلق" && item.product === order.product && item.serial === order.serial)) {
+    throw new Error("هذا الرقم التسلسلي مسجل في طلب مغلق.");
+  }
+  return addEvent({
+    ...data,
+    orders: data.orders.map((item) => item.id === id ? { ...item, state: "مغلق" } : item),
+    products: data.products.map((item) => item === product ? { ...item, custody: item.custody - quantity } : item),
+    movements: product && quantity ? [{ id, type: "تركيب", product: product.name, quantity, date: new Date().toISOString() }, ...data.movements] : data.movements,
+  }, "اعتماد وإغلاق الطلب #" + id);
+}
