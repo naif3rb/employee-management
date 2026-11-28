@@ -76,3 +76,4 @@ erDiagram
   PROFILES ||--o{ NOTIFICATIONS : receives
   PROFILES o|--o{ AUDIT_LOGS : acts
 ```
+تحديث 28 نوفمبر: توسع المخطط المطبق بعد أساس 04 بترحيل workflow_foundation؛ جدول العلاقات الفعلية وحدود صلاحياته في [تصميم قاعدة البيانات](DATABASE.md#ترحيل-workflow_foundation-المطبق).

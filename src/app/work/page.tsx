@@ -1,3 +1,5 @@
+import {reviewTask} from "./entry-actions";
+import {Entry} from "./entry";
 import {RecoveryLink, LoginPassword} from "@/features/auth/password-controls";
 import Link from "next/link";
 import { googleMapsLink } from "@/features/operations/model";
@@ -5,6 +7,7 @@ import { workClient } from "@/features/shared-work/supabase";
 import { advanceTask, endSessions, assignTask, reviewEmployee, signIn, signOut } from "./actions";
 
 const notices: Record<string, string> = {
+  saved:"تم الحفظ.", duplicate:"هذا الرمز أو الطلب مسجل مسبقًا.", entry_invalid:"تعذّر الحفظ. تحقق من البيانات وتطابق المشروع مع الجهة والكمية المتاحة للإسناد.",
   registered: "تم تسجيل طلبك. ادخل باسم المستخدم لمتابعة حالته.", verify: "راجع بريدك لتأكيد الحساب ثم سجّل الدخول.",
   setup: "يتطلب العمل المشترك إعداد اتصال Supabase.",
   login: "تعذّر تسجيل الدخول. راجع بيانات الحساب.",
@@ -38,7 +41,7 @@ export default async function SharedWorkPage({ searchParams }: { searchParams: P
   if (member && member.status !== "approved") return <main className="account-main"><section className="account-card"><h1>{statusLabels[member.status]}</h1><form action={signOut}><button>تسجيل الخروج</button></form></section></main>;
   const owner = member?.role === "owner";
   const [tasks, workers, customers, projects, orders, warehouses] = member ? await Promise.all([
-    client.from("shared_tasks").select("id,title,worker_id,deadline,map_url,status").order("created_at", { ascending: false }),
+    client.from("shared_tasks").select("id,title,order_id,instructions,worker_id,deadline,map_url,status").order("created_at", { ascending: false }),
     owner ? client.from("members").select("id,name").eq("role", "employee").eq("status","approved").order("name") : Promise.resolve({ data: [], error: null }),
     owner ? client.from("customers").select("id", { count: "exact", head: true }) : Promise.resolve({ count: null, error: null }),
     owner ? client.from("projects").select("id", { count: "exact", head: true }) : Promise.resolve({ count: null, error: null }),
@@ -77,7 +80,7 @@ export default async function SharedWorkPage({ searchParams }: { searchParams: P
   const records = active ? await client.from(active[0]).select([active[2], active[3]].join(",")).order(active[2]) : null;
   const labels: Record<string,string> = {owner:"مالك", employee:"عامل", open:"مفتوح", closed:"مغلق", completed:"مكتمل", in_progress:"قيد التنفيذ", cancelled:"ملغى"};
   const rows = (records?.data ?? []) as unknown as Record<string,string | number | null>[];
-  if (owner) return <div className="live-shell"><aside className="live-nav"><strong>ميدان</strong><small>إدارة العمليات</small><nav aria-label="التنقل الرئيسي"><Link href="/work">الرئيسية</Link>{sections.map(([key,label]) => <Link aria-current={section === key ? "page" : undefined} key={key} href={"/work?section="+key}>{label}{key === "members" && team.some(person => person.status === "pending") && " • طلبات جديدة"}</Link>)}<Link href="/work?section=tasks">المهام الميدانية</Link></nav><form action={signOut}><button>تسجيل الخروج</button></form></aside><main className="content live-body">{section === "members" && requests}{active ? <><div className="page-heading"><h1>{active[1]}</h1></div><section className="panel">{records?.error ? <p className="empty">تعذّر تحميل السجلات.</p> : <div className="table-scroll"><table><thead><tr><th>{active[0]==="orders" ? "رقم الطلب" : active[0]==="inventory_movements" ? "الحركة" : "الاسم"}</th><th>{{customers:"رمز الجهة",projects:"رمز المشروع",orders:"الحالة",warehouses:"المدينة",products:"رمز المنتج",inventory_movements:"الكمية",members:"الدور"}[active[0]]}</th></tr></thead><tbody>{rows.map((row,i)=><tr key={i}><td>{row[active[2]] ?? "—"}</td><td>{labels[String(row[active[3]])] ?? row[active[3]] ?? "—"}</td></tr>)}</tbody></table>{!rows.length && <p className="empty">لا توجد سجلات.</p>}</div>}</section></> : workContent()}</main></div>;
+  if (owner) return <div className="live-shell"><aside className="live-nav"><strong>ميدان</strong><small>إدارة العمليات</small><nav aria-label="التنقل الرئيسي"><Link href="/work">الرئيسية</Link>{sections.map(([key,label]) => <Link aria-current={section === key ? "page" : undefined} key={key} href={"/work?section="+key}>{label}{key === "members" && team.some(person => person.status === "pending") && " • طلبات جديدة"}</Link>)}<Link href="/work?section=tasks">المهام الميدانية</Link></nav><form action={signOut}><button>تسجيل الخروج</button></form></aside><main className="content live-body">{section === "members" && requests}{active ? <><div className="page-heading"><h1>{active[1]}</h1></div>{feedback && <p role="status">{feedback}</p>}<Entry section={active[0]}/><section className="panel">{records?.error ? <p className="empty">تعذّر تحميل السجلات.</p> : <div className="table-scroll"><table><thead><tr><th>{active[0]==="orders" ? "رقم الطلب" : active[0]==="inventory_movements" ? "الحركة" : "الاسم"}</th><th>{{customers:"رمز الجهة",projects:"رمز المشروع",orders:"الحالة",warehouses:"المدينة",products:"رمز المنتج",inventory_movements:"الكمية",members:"الدور"}[active[0]]}</th></tr></thead><tbody>{rows.map((row,i)=><tr key={i}><td>{row[active[2]] ?? "—"}</td><td>{labels[String(row[active[3]])] ?? row[active[3]] ?? "—"}</td></tr>)}</tbody></table>{!rows.length && <p className="empty">لا توجد سجلات.</p>}</div>}</section></> : workContent()}</main></div>;
   return <main className="content">{workContent()}</main>;
   function workContent() {
     return <>
@@ -108,16 +111,18 @@ export default async function SharedWorkPage({ searchParams }: { searchParams: P
           {!tasks.data?.length && <p>لا توجد مهام بعد.</p>}
           {tasks.data?.map((task) => {
             const map = task.map_url && googleMapsLink(task.map_url);
-            const status = task.status === "completed" ? "مكتملة" : task.status === "accepted" ? "مقبولة" : "مسندة";
+            const states: Record<string,string> = {assigned:"مسندة",accepted:"مقبولة",in_progress:"قيد التنفيذ",pending_review:"بانتظار مراجعة المالك",returned:"معادة للاستكمال",completed:"مكتملة"}; const status = states[task.status];
             return <article className="work-card panel" key={task.id}>
               <h2>{task.title}</h2><p>{status}</p>
               {owner && <p>{workers.data?.find((worker) => worker.id === task.worker_id)?.name}</p>}
               {task.deadline && <p>الموعد النهائي {task.deadline}</p>}
               {map && <a className="text-btn" href={map} target="_blank" rel="noopener noreferrer">فتح الموقع في Google Maps</a>}
-              {!owner && task.status !== "completed" && <form action={advanceTask}>
+              {task.instructions && <p>{task.instructions}</p>}
+              {owner && task.status==="pending_review" && <form action={reviewTask}><input type="hidden" name="task" value={task.id}/><button name="decision" value="approve">اعتماد التنفيذ</button><button name="decision" value="return">إعادة للاستكمال</button></form>}
+              {!owner && task.status !== "pending_review" && task.status !== "completed" && <form action={advanceTask}>
                 <input name="task" type="hidden" value={task.id} />
                 <input name="status" type="hidden" value={task.status} />
-                <button className="primary">{task.status === "assigned" ? "قبول المهمة" : "إكمال المهمة"}</button>
+                <button className="primary">{task.status === "assigned" ? "قبول المهمة" : !task.order_id ? "إكمال المهمة" : task.status==="in_progress" ? "إرسال للمراجعة" : "بدء التنفيذ"}</button>
               </form>}
             </article>;
           })}
@@ -127,6 +132,8 @@ export default async function SharedWorkPage({ searchParams }: { searchParams: P
   </>;
   }
 }
+
+
 
 
 
